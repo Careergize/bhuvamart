@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import {
-  Smartphone,
   ShieldCheck,
   Truck,
   RotateCcw,
@@ -76,7 +75,7 @@ export function Footer() {
       {/* Main Footer Links */}
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
         <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-5">
-          {/* Col 1: Brand & App Download */}
+          {/* Col 1: Brand */}
           <div className="lg:col-span-2">
             <Link to="/" className="flex items-center gap-1.5">
               <img src="/bhuvamart-logo.png" alt="Bhuvamart.com" width="2160" height="723" className="h-auto w-40 shrink-0 object-contain lg:w-48" />
@@ -86,19 +85,7 @@ export function Footer() {
               wardrobe staples, functional home living, and engineered audio gear.
             </p>
 
-            <div className="mt-5">
-              <p className="text-xs font-bold text-slate-900">Experience on Mobile</p>
-              <div className="mt-2 flex items-center gap-3">
-                <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer">
-                  <Smartphone size={16} className="text-slate-900" />
-                  <span>Google Play</span>
-                </div>
-                <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer">
-                  <Smartphone size={16} className="text-slate-900" />
-                  <span>App Store</span>
-                </div>
-              </div>
-            </div>
+
           </div>
 
           {/* Col 2: Categories */}
@@ -238,6 +225,7 @@ export function Footer() {
         {/* Bottom copyright */}
         <div className="mt-10 border-t border-slate-100 pt-6 text-center text-xs text-slate-400">
           <p>© 2026 Bhuvamart. Modern Living & Contemporary Goods.</p>
+          <p className="mt-2">Powered by <span className="font-semibold text-[#00545B]">Careergize</span></p>
         </div>
       </div>
     </footer>

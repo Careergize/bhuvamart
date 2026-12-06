@@ -14,9 +14,27 @@
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <style>
+      #startup-loader { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #f7fbf8; color: #00545b; font-family: system-ui, sans-serif; transition: opacity 240ms ease; }
+      #startup-loader.is-ready { opacity: 0; pointer-events: none; }
+      .startup-content { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 24px; }
+      .startup-logo { width: min(260px, 70vw); height: auto; }
+      .startup-spinner { width: 36px; height: 36px; border: 3px solid #d9e8df; border-top-color: #00545b; border-right-color: #69c900; border-radius: 50%; animation: startup-spin 850ms linear infinite; }
+      .startup-label { margin: 0; font-size: 13px; letter-spacing: .04em; }
+      @keyframes startup-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { #startup-loader { transition: none; } .startup-spinner { animation: none; } }
+    </style>
     <title>Bhuvamart | Shop Everyday Essentials</title>
   </head>
   <body>
+    <div id="startup-loader" role="status" aria-live="polite" aria-label="Loading Bhuvamart">
+      <div class="startup-content">
+        <img class="startup-logo" src="/bhuvamart-logo.png" alt="Bhuvamart.com" width="2160" height="723" />
+        <div class="startup-spinner" aria-hidden="true"></div>
+        <p class="startup-label">Getting your store ready…</p>
+      </div>
+    </div>
+    <noscript><style>#startup-loader { display: none; }</style>Please enable JavaScript to browse Bhuvamart.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -39,6 +39,19 @@ function Layout({ children }: { children: ReactNode }) {
 }
 
 export function App() {
+  useEffect(() => {
+    const loader = document.getElementById("startup-loader");
+    if (!loader) return;
+    const frame = requestAnimationFrame(() => {
+      loader.classList.add("is-ready");
+    });
+    const timeout = window.setTimeout(() => loader.remove(), 300);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timeout);
+    };
+  }, []);
+
   return (
     <CartProvider>
       <BrowserRouter>
