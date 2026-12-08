@@ -93,7 +93,7 @@ export function onRequest(context) {
   return handleAdminRequest(context);
 }
 
-export async function handleAdminRequest({ request, env }, { backend = callBackend, verify = verifyGoogleIdentity } = {}) {
+export async function handleAdminRequest({ request, env, clientIp }, { backend = callBackend, verify = verifyGoogleIdentity } = {}) {
   const url = new URL(request.url);
   if (env.BHUVAMART_ENABLE_ADMIN !== "true") return failure("NOT_FOUND", "Admin API unavailable.", 404);
   if (url.protocol !== "https:" || url.origin !== env.BHUVAMART_ADMIN_ORIGIN ||
@@ -105,7 +105,7 @@ export async function handleAdminRequest({ request, env }, { backend = callBacke
     const operation = await readAdminOperation(request);
     if (!operation) return failure("INVALID", "Invalid admin operation.", 422);
     const { action, input } = operation;
-    const client = request.headers.get("CF-Connecting-IP") || "unknown";
+    const client = clientIp ?? (request.headers.get("CF-Connecting-IP") || "unknown");
     if (action === "loginChallenge") {
       if (!clientIdPattern.test(env.BHUVAMART_GOOGLE_CLIENT_ID)) throw new Error("Google login unavailable");
       const nonce = randomAdminToken();

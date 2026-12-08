@@ -1,22 +1,37 @@
 # BhuvaMart frontend and Apps Script integration
 
-The storefront and administration dashboard use the existing Cloudflare Pages Functions. The Functions sign requests to Apps Script, which reads and writes the existing Google Sheets database. The frontend uses relative API routes. Configure the Apps Script URL and shared secret in the Functions runtime.
+Vercel hosts the React storefront and administration dashboard. The browser calls same-origin `/api/commerce` and `/api/admin`. Vercel functions sign requests to the existing Apps Script web app, which uses the existing Google Sheets database. The Cloudflare Pages entry points and configuration remain available as an inactive alternative.
 
 ## Deployment configuration
+
+Open the existing BhuvaMart project in the Careergize team. In **Settings → Git**, check that it is connected to `Careergize/bhuvamart` and identify its Production Branch. In **Settings → Build and Deployment**, use the repository root, the Vite preset, build command `npm run build`, output directory `dist`, and Node.js 24.x. The root `vercel.json` defines the build and SPA fallback and excludes `/api` from that fallback. Both functions are in the root `api/` directory.
+
+In **Settings → Environment Variables**, add the values below to the deployment's actual environment. Confirm that environment in **Deployments**, since a Git branch alias can point to a Production deployment. Use branch-scoped Preview values when testing on a separate preview branch.
 
 Use the supplied [Apps Script web app](https://script.google.com/macros/s/AKfycbyol4wbrGJlLzic1FOzrXHz7XuiP9nSh5rvTqzoLlBPsNZLon56jjBZw3-pGh35kI4v/exec) as the runtime value of `BHUVAMART_APPS_SCRIPT_URL`. This deployment is different from the address in the existing loopback staging configuration.
 
 | Location | Setting | Required value |
 | --- | --- | --- |
-| Pages runtime | `BHUVAMART_APPS_SCRIPT_URL` | The supplied `/exec` URL |
-| Pages encrypted secret | `BHUVAMART_PROXY_SECRET` | The matching Script Property `API_SHARED_SECRET` for that deployment |
-| Pages runtime | `BHUVAMART_ADMIN_ORIGIN` | Exact hosted HTTPS origin |
-| Pages runtime | `BHUVAMART_GOOGLE_CLIENT_ID` | Google Identity Services Web OAuth client ID configured for that origin |
+| Server runtime | `BHUVAMART_APPS_SCRIPT_URL` | The supplied `/exec` URL |
+| Server runtime, Secret | `BHUVAMART_PROXY_SECRET` | Exact existing Apps Script `API_SHARED_SECRET` for that deployment, at least 32 characters |
+| Server runtime | `BHUVAMART_ADMIN_ORIGIN` | `https://bhuvamart-git-main-careergize.vercel.app` for the supplied alias, or the exact HTTPS origin used for that deployment's admin sign-in, with no path or trailing slash |
+| Server runtime | `BHUVAMART_GOOGLE_CLIENT_ID` | Existing Google Web OAuth client ID ending in `.apps.googleusercontent.com` |
 | Build | `VITE_ENABLE_LIVE_ADMIN` | `true` to include the hosted dashboard |
-| Pages runtime | `BHUVAMART_ENABLE_ADMIN`, `BHUVAMART_ENABLE_COMMERCE` | Set each to `true` on the intended environment after configuring its bindings |
-| Pages runtime and Apps Script | Order acceptance and COD | Keep `BHUVAMART_ENABLE_ORDER_SUBMISSION=false` until live acceptance is approved. Order creation independently requires Apps Script to accept orders and the store settings to allow COD. |
+| Server runtime | `BHUVAMART_ENABLE_ADMIN`, `BHUVAMART_ENABLE_COMMERCE` | `true` for each |
+| Server runtime | `BHUVAMART_ENABLE_ORDER_SUBMISSION` | `false` throughout verification |
 
-Use the existing Google client and workbook prerequisites. The OAuth client needs the exact storefront origin, and the backend must recognize the signed-in Google account as an active provisioned `OWNER`, `ADMIN` or `STAFF`. The gateway verifies the credential, establishes an HttpOnly cookie and passes the session hash to Apps Script. The backend remains responsible for authorization. [Authentication setup](./ADMIN_AUTHENTICATION.md) · [Hosting configuration](./ENVIRONMENT_CONFIGURATION.md) · [Environment template](./.env.example)
+Set the signing secret only as `BHUVAMART_PROXY_SECRET` in Vercel. The functions use it to sign server-to-server requests. The browser receives the public OAuth client ID through the login challenge. The popup callback requires no OAuth client secret or redirect URI for this application. In Google Cloud **Google Auth Platform → Clients → existing Web application → Authorized JavaScript origins**, add the exact origin used for admin sign-in. The gateway accepts one admin origin per deployment environment, and Apps Script must recognize the signed-in Google account as an active provisioned `OWNER`, `ADMIN` or `STAFF`. [Authentication setup](./ADMIN_AUTHENTICATION.md) · [Google Identity setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+
+The Vercel admin function validates the Google credential's audience with `BHUVAMART_GOOGLE_CLIENT_ID` and sends a signed identity payload to Apps Script. The OAuth client ID has no corresponding Apps Script property. The existing deployment can be reused if it already supports signed catalogue and admin operations, points to the initialized workbook, and has an active administrator.
+
+Commit the root Vercel config, both `api/` entry points, the shared gateway changes under `functions/api/`, and this guide. Push a verification branch to the connected repository for a Preview deployment or merge into the project's Production Branch after verification. For an env-only change, open **Deployments → target deployment → ⋯ → Redeploy**, select the intended environment if prompted, and confirm. Select a deployment from the updated commit so redeploying picks up both the application changes and current environment values.
+
+### Read-only verification
+
+1. Open the stable alias while signed into Vercel if Deployment Protection is enabled. Reload storefront and admin deep links directly. The app and its JS/CSS should load. Unauthenticated admin routes should show the sign-in page.
+2. Open `/api/commerce?action=health` on that origin. Expect HTTP 200 and `data.healthy: true`. This is a signed check of the workbook Settings tab. The direct Apps Script GET health probe only shows transport reachability.
+3. Open `/api/commerce?action=catalogue`. Expect published products, categories, storefront content and settings, with `data.orderSubmissionEnabled: false`. Compare visible products, category navigation, banners and business information on the storefront with the returned data.
+4. In a signed-out admin session, check that a same-origin JSON POST to `/api/admin` with `{"action":"adminSession","input":{}}` returns JSON HTTP 401. The login challenge should return HTTP 200 and a public client ID. Sign in using an existing authorized Google account and confirm read access to dashboard metrics and catalogue/settings screens permitted for that role. Sign-in itself creates authentication session and audit entries.
 
 ## API integration matrix
 

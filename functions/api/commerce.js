@@ -60,7 +60,7 @@ export async function callBackend(env, action, input, client = "public", session
   return result;
 }
 
-export async function onRequest({ request, env }) {
+export async function onRequest({ request, env, clientIp }) {
   const { method } = request;
   const url = new URL(request.url);
   const action = url.searchParams.get("action") || "catalogue";
@@ -86,7 +86,8 @@ export async function onRequest({ request, env }) {
     return failure("NOT_FOUND", "Operation not available.", 404);
   }
   try {
-    const result = await callBackend(env, action, input, request.headers.get("CF-Connecting-IP") || "unknown");
+    const client = clientIp ?? (request.headers.get("CF-Connecting-IP") || "unknown");
+    const result = await callBackend(env, action, input, client);
     if (result.error) return response(result, limits[result.error.code] || 502);
     if (action === "catalogue" && result.success === true) {
       return response({ ...result, data: {
