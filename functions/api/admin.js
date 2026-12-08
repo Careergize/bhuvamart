@@ -112,10 +112,12 @@ export function onRequest(context) {
   return handleAdminRequest(context);
 }
 
-export async function handleAdminRequest({ request, env, clientIp, passwordOnly = false }, { backend = callBackend, verify = verifyGoogleIdentity } = {}) {
+export async function handleAdminRequest({ request, env, clientIp, passwordOnly = false, loopbackOrigin }, { backend = callBackend, verify = verifyGoogleIdentity } = {}) {
   const url = new URL(request.url);
   if (env.BHUVAMART_ENABLE_ADMIN !== "true") return failure("NOT_FOUND", "Admin API unavailable.", 404);
-  if (url.protocol !== "https:" || url.origin !== env.BHUVAMART_ADMIN_ORIGIN ||
+  const localHttp = url.origin === loopbackOrigin && url.protocol === "http:" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if ((!localHttp && url.protocol !== "https:") || url.origin !== env.BHUVAMART_ADMIN_ORIGIN ||
       request.method !== "POST" || request.headers.get("Origin") !== url.origin ||
       request.headers.get("Content-Type")?.split(";")[0] !== "application/json") {
     return failure("FORBIDDEN", "Invalid request origin or format.", 403);

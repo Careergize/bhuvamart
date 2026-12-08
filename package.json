@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:admin": "node scripts/admin-dev.mjs",
     "dev:staging": "node scripts/staging-dev.mjs",
     "test:staging": "node --test tests/staging-gateway.test.mjs",
     "smoke:staging": "node scripts/verify-staging.mjs",

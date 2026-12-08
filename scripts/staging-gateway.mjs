@@ -4,7 +4,6 @@ import { adminResult, readAdminOperation } from "../functions/api/admin.js";
 import { callBackend, failure, onRequest as commerceRequest, readInput, response } from "../functions/api/commerce.js";
 
 export const stagingOrigin = "http://127.0.0.1:4179";
-const host = new URL(stagingOrigin).host;
 const lifetime = 60 * 60;
 const cookieName = "bhuvamart_staging_session";
 const digest = value => createHash("sha256").update(value).digest();
@@ -117,22 +116,23 @@ export function createStagingGateway(config, { backend = callBackend, now = Date
   };
 }
 
-export function stagingPlugin(route) {
+export function stagingPlugin(route, { origin = stagingOrigin, matches = path => path?.startsWith("/api/") } = {}) {
+  const expectedHost = new URL(origin).host;
   return {
     name: "bhuvamart-loopback-staging",
     apply: "serve",
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const path = req.url?.split("?")[0];
-        if (!path?.startsWith("/api/")) return next();
+        if (!matches(path)) return next();
         let result;
         try {
-          if (req.socket.remoteAddress !== "127.0.0.1" || req.headers.host !== host ||
+          if (!["127.0.0.1", "::1"].includes(req.socket.remoteAddress) || req.headers.host !== expectedHost ||
               !path.startsWith("/") || path.startsWith("//")) {
             result = failure("FORBIDDEN", "Loopback requests only.", 403);
           } else {
             const method = req.method || "GET";
-            result = await route(new Request(stagingOrigin + req.url, {
+            result = await route(new Request(origin + req.url, {
               method, headers: req.headers,
               ...(!["GET", "HEAD"].includes(method) && { body: Readable.toWeb(req), duplex: "half" }),
             }));
@@ -140,7 +140,10 @@ export function stagingPlugin(route) {
         } catch {
           result = failure("UNAVAILABLE", "The local staging gateway could not complete this request.", 503);
         }
-        res.writeHead(result.status, Object.fromEntries(result.headers));
+        const headers = Object.fromEntries(result.headers);
+        const cookies = result.headers.getSetCookie();
+        if (cookies.length) headers["set-cookie"] = cookies;
+        res.writeHead(result.status, headers);
         res.end(await result.text());
       });
     },
