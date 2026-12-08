@@ -22,7 +22,7 @@ Keep the legacy `google_subject`, `username`, and `login_nonce_hash` columns in 
 
 If an active owner already has a password hash, use that account's email and existing password. For a workbook with no users, set `FIRST_OWNER_EMAIL` in Script Properties and run `initializeFirstOwner`. The function creates the owner row and removes the bootstrap property.
 
-For the first active owner without a password, use the restricted workbook editor to paste a verifier into column J of the verified owner row. Generate it locally in PowerShell 7. The prompt conceals the password.
+For the first active owner without a password, use the restricted workbook editor to paste a verifier into column J of the verified owner row. Generate it locally in PowerShell 7. The prompt conceals the password and the command copies the verifier to the clipboard without printing it.
 
 ```powershell
 $adminPassword = Read-Host 'New admin password (15–128 characters)' -AsSecureString
@@ -33,11 +33,13 @@ try {
   $adminHash = [Security.Cryptography.Rfc2898DeriveBytes]::Pbkdf2(
     [Text.Encoding]::UTF8.GetBytes($adminPlaintext), $adminSalt, 600000,
     [Security.Cryptography.HashAlgorithmName]::SHA256, 32)
-  'pbkdf2-sha256${0}${1}${2}' -f 600000, [Convert]::ToHexString($adminSalt).ToLowerInvariant(), [Convert]::ToHexString($adminHash).ToLowerInvariant()
+  ('pbkdf2-sha256${0}${1}${2}' -f 600000, [Convert]::ToHexString($adminSalt).ToLowerInvariant(), [Convert]::ToHexString($adminHash).ToLowerInvariant()) | Set-Clipboard
 } finally {
   Remove-Variable adminPassword, adminPlaintext, adminHash, adminSalt -ErrorAction SilentlyContinue
 }
 ```
+
+Paste the verifier into column J. Then clear that clipboard value with `Set-Clipboard -Value ''`.
 
 After sign-in, an owner can use **Admin → Users → Issue reset code** for an active account. Share the code privately with the intended user. It expires in 15 minutes, can be used once, and is replaced when a new code is issued. The user opens **Forgot password?** and submits their email, code and new password. Signed-in users can use **Change password** with their current password.
 
