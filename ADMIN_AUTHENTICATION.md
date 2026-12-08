@@ -127,3 +127,7 @@ try {
 ```
 
 Paste the resulting hash into column J of the same owner row. Keep the workbook restricted. Open the Vercel `/admin/login` and sign in with the username and original password. To set or change credentials for any admin afterward, use **Admin → Users → Set sign-in credentials**. Changing a password in the dashboard revokes that account's existing password sessions.
+
+### Test a Users-sheet login on localhost
+
+In the ignored `.env.admin.local` file, set `BHUVAMART_ADMIN_APPS_SCRIPT_URL` to the test deployment's `/exec` URL and `BHUVAMART_ADMIN_PROXY_SECRET` to the matching Apps Script `API_SHARED_SECRET`. Run `npm run dev:admin` and open **http://localhost:4180/login**. Sign in with the username and original password from your test account. The default Vite preview at port 5173 can still be used for demo data.

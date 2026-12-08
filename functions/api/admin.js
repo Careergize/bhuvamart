@@ -135,6 +135,9 @@ export async function handleAdminRequest({ request, env, clientIp, passwordOnly 
         challengeCookie, nonce, 300);
     }
     if (action === "passwordLogin") {
+      if (localHttp && (env.BHUVAMART_PROXY_SECRET?.length ?? 0) < 32) {
+        return failure("UNAVAILABLE", "Set BHUVAMART_ADMIN_PROXY_SECRET in .env.admin.local to the Apps Script API_SHARED_SECRET (at least 32 characters).", 503);
+      }
       const username = typeof input.username === "string" ? input.username.trim().toLowerCase() : "";
       const { password } = input;
       if (!usernamePattern.test(username) || typeof password !== "string" || !password.length || password.length > 128) return denied();

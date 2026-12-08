@@ -79,9 +79,23 @@ function reconcileAdminAuthChange() {
 function authDenied() { fail("UNAUTHORIZED", "Sign in with an approved administrator account."); }
 
 function authTabsReady(props, services) {
-  if (props.getProperty("AUTH_SCHEMA_VERSION") !== AUTH_SCHEMA_VERSION ||
-      Object.keys(AUTH_TABLES).some(name => !Number.isInteger(services.tabs[name]))) {
-    fail("UNAVAILABLE", "Administrator authentication is unavailable.");
+  const version = props.getProperty("AUTH_SCHEMA_VERSION");
+  if (version && version !== AUTH_SCHEMA_VERSION) {
+    fail("UNAVAILABLE", "The workbook has an unsupported administrator schema.");
+  }
+  if (version === AUTH_SCHEMA_VERSION && Object.keys(AUTH_TABLES).every(name => Number.isInteger(services.tabs[name]))) return;
+
+  const workbook = SpreadsheetApp.openById(props.getProperty("SPREADSHEET_ID"));
+  for (const [name, fields] of Object.entries(AUTH_TABLES)) {
+    const tab = workbook.getSheetByName(name);
+    if (!tab) fail("UNAVAILABLE", "Missing " + name + " tab. Run setupAdminLogin in Apps Script.");
+    const columns = fields.split(" ");
+    if (tab.getMaxColumns() < columns.length) fail("UNAVAILABLE", "Incomplete " + name + " headers. Run setupAdminLogin in Apps Script.");
+    const headers = tab.getRange(1, 1, 1, columns.length).getValues()[0];
+    if (!columns.every((column, index) => headers[index] === column)) {
+      fail("UNAVAILABLE", "Incorrect " + name + " headers. Run setupAdminLogin in Apps Script and check its execution log.");
+    }
+    services.tabs[name] = tab.getSheetId();
   }
 }
 

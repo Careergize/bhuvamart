@@ -1,6 +1,6 @@
 import { onRequest } from "../functions/api/admin.js";
 
-const adminAppsScriptUrl = "https://script.google.com/macros/s/AKfycbz-lNh3hYhcIXk-k8gdd0XcC9Agbq7PXpsXLzQYwNUjUF4AvEjV9MZGI4ooeVEMSGhWoQ/exec";
+const adminAppsScriptUrl = "https://script.google.com/macros/s/AKfycbx6FWhuh0Jy_tjVWfHLv_ygnjOMw5ki645r8T_RTPBNDNqWZ2-10RlW1ZRYeSbCWyrjHw/exec";
 
 export default {
   fetch(request) {

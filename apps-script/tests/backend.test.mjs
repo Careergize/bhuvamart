@@ -743,3 +743,21 @@ test("hosted password login uses a Users-sheet verifier and revokes sessions on 
   assert.equal((await post("setUserPassword", { id, revision: revision + 1, username: "owner", password: "replacement-password" }, cookie)).status, 200);
   assert.equal((await post("adminSession", {}, cookie)).status, 401);
 });
+
+test("admin login recognizes existing auth tabs when registration properties are missing", () => {
+  const backend = harness();
+  backend.initialize();
+  const tabs = JSON.parse(backend.props.getProperty("TAB_IDS"));
+  for (const name of ["Users", "Sessions", "AuditLogs"]) delete tabs[name];
+  backend.props.setProperty("TAB_IDS", JSON.stringify(tabs));
+  backend.props.deleteProperty("AUTH_SCHEMA_VERSION");
+
+  const login = backend.login();
+  assert.equal(login.result.success, true);
+  assert.equal(backend.api("adminSession", {}, login.sessionHash).data.role, "OWNER");
+
+  backend.headers.get("Users")[9] = "wrong_header";
+  const rejected = backend.api("adminSession", {}, login.sessionHash);
+  assert.equal(rejected.error.code, "UNAVAILABLE");
+  assert.match(rejected.error.message, /Incorrect Users headers/);
+});

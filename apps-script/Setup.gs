@@ -1,5 +1,10 @@
 function setupStore() { return setupDatabase(); }
 
+function setupAdminLogin() {
+  migrateAdminAuthSchema();
+  console.log("Admin login setup complete. Users, Sessions and AuditLogs are registered.");
+}
+
 function validation(range, builder) {
   range.setDataValidation(builder.setAllowInvalid(false).build());
 }
