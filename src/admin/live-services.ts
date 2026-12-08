@@ -35,7 +35,7 @@ export async function adminRequest<T>(action: string, input: object = {}, mutati
       body: JSON.stringify({ action, input: mutation ? { ...input, key } : input }),
     });
     if (response.type === "opaqueredirect" || response.status === 401) {
-      if (!["login", "loginChallenge", "adminSession", "logout"].includes(action)) window.dispatchEvent(new Event(adminSessionEnded));
+      if (!["login", "passwordLogin", "loginChallenge", "adminSession", "logout"].includes(action)) window.dispatchEvent(new Event(adminSessionEnded));
       return { ok: false, error: { code: "unauthenticated", message: "Sign in with an approved administrator account." } };
     }
     const result = await response.json();

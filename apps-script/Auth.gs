@@ -1,11 +1,11 @@
 const AUTH_SCHEMA_VERSION = "1";
 const AUTH_ROLES = ["OWNER", "ADMIN", "STAFF"];
 const AUTH_TABLES = {
-  Users: "user_id email role active google_subject revision created_at updated_at",
+  Users: "user_id email role active google_subject revision created_at updated_at username password_hash",
   Sessions: "token_hash user_id created_at expires_at revoked_at login_nonce_hash mode",
   AuditLogs: "event_id event outcome timestamp actor target details",
 };
-const OWNER_ACTIONS = ["listUsers", "provisionUser", "updateUser", "listSecurityAuditLogs",
+const OWNER_ACTIONS = ["listUsers", "provisionUser", "updateUser", "setUserPassword", "listSecurityAuditLogs",
   "listAuditLogs", "getSettings", "updateSettings"];
 const STAFF_ACTIONS = ["listAdminProducts", "getAdminProduct", "createProduct", "updateProduct",
   "archiveProduct", "publishProduct", "duplicateProduct", "listAdminCategories", "listOrders", "getOrder",
@@ -21,7 +21,29 @@ function authEmail(value) {
 }
 
 function authProfile(row) {
-  return { id: row[0], email: row[1], role: row[2], active: row[3] === true, revision: row[5] };
+  return { id: row[0], email: row[1], role: row[2], active: row[3] === true, revision: row[5], ...(row[8] && { username: row[8] }) };
+}
+
+function passwordCredential(value) {
+  return typeof value === "string" && /^pbkdf2-sha256\$600000\$[a-f0-9]{32}\$[a-f0-9]{64}$/.test(value);
+}
+
+function passwordAccount(input, services) {
+  const { Users } = services.read(["Users"]);
+  const matches = Users.filter(row => row[8] && row[8] === input.username);
+  const row = matches.length === 1 && matches[0];
+  return row && row[3] === true && AUTH_ROLES.includes(row[2]) && passwordCredential(row[9]) ? row : null;
+}
+
+function authPasswordLogin(input, props, services) {
+  const user = passwordAccount(input, services);
+  if (!user || input.id !== user[0] || input.revision !== user[5] ||
+      typeof input.tokenHash !== "string" || !/^[a-f0-9]{64}$/.test(input.tokenHash)) authDenied();
+  const now = services.now();
+  const expires = new Date(Date.parse(now) + 28800000).toISOString();
+  commitAuthChange(props, services, [appends(services.tabs.Sessions, [[input.tokenHash, user[0], now, expires, "", "", "password"]])],
+    "password_login", user[1]);
+  return authProfile(user);
 }
 
 function authAudit(services, event, outcome, actor = "", target = "", details = "") {
@@ -117,7 +139,7 @@ function authSession(tokenHash, props, services) {
   const session = Sessions[index];
   const user = session && Users.find(row => row[0] === session[1]);
   if (!user || user[3] !== true || !AUTH_ROLES.includes(user[2]) || session[4] ||
-      (session[6] !== "google" && !(session[6] === "local" && localAdminEnabled(props, user[1]))) ||
+      (session[6] !== "google" && session[6] !== "password" && !(session[6] === "local" && localAdminEnabled(props, user[1]))) ||
       !(Date.parse(session[3]) > Date.parse(services.now()))) authDenied();
   return { user, index, Users, Sessions };
 }
@@ -132,6 +154,21 @@ function authPermission(role, action) {
 function authManage(action, input, session, props, services) {
   const { user, Users, Sessions } = session;
   if (action === "listUsers") return Users.filter(row => row[0]).map(authProfile);
+  if (action === "setUserPassword") {
+    const { row, index } = lookup(Users, input.id);
+    versionCheck(row[5], input.revision);
+    if (typeof input.username !== "string" || !/^[a-z0-9][a-z0-9._-]{2,63}$/.test(input.username) ||
+        !passwordCredential(input.passwordHash)) fail("INVALID", "Enter a valid username and password.");
+    if (Users.some(existing => existing[0] !== row[0] && existing[8] === input.username)) fail("CONFLICT", "That username is already in use.");
+    const now = services.now();
+    const fields = { 5: row[5] + 1, 7: now, 8: input.username, 9: input.passwordHash };
+    const revocations = Sessions.flatMap((entry, i) => entry[1] === row[0] && entry[6] === "password" && !entry[4]
+      ? patchCells(services.tabs.Sessions, i, { 4: now }) : []);
+    commitAuthChange(props, services, [...patchCells(services.tabs.Users, index, fields), ...revocations],
+      "set_user_password", user[1], row[1]);
+    Object.assign(row, fields);
+    return authProfile(row);
+  }
   if (action === "listSecurityAuditLogs") {
     const { AuditLogs } = services.read(["AuditLogs"]);
     return pagination(AuditLogs.slice().reverse().map(row => ({
@@ -170,6 +207,11 @@ function runAuthenticatedAdmin(action, input, tokenHash, clientKey, props, servi
   authTabsReady(props, services);
   if (props.getProperty("AUTH_PENDING_CHANGE")) fail("RETRY", "An authentication change needs reconciliation.");
   if (action === "loginAttempt") return authThrottle(props, clientKey, Date.now());
+  if (action === "passwordLookup") {
+    const user = passwordAccount(input, services);
+    return user ? { id: user[0], revision: user[5], hash: user[9] } : null;
+  }
+  if (action === "passwordSession") return authPasswordLogin(input, props, services);
   if (action === "loginDenied") {
     services.batch([authAudit(services, "login", "denied")]);
     authDenied();
@@ -184,7 +226,7 @@ function runAuthenticatedAdmin(action, input, tokenHash, clientKey, props, servi
   }
   try {
     authPermission(user[2], action);
-    if (["listUsers", "provisionUser", "updateUser", "listSecurityAuditLogs"].includes(action)) {
+    if (["listUsers", "provisionUser", "updateUser", "setUserPassword", "listSecurityAuditLogs"].includes(action)) {
       return authManage(action, input, session, props, services);
     }
     return runAdmin(action, input, user[1], props, services, user[2]);

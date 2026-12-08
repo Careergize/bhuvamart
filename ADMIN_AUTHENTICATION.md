@@ -1,6 +1,6 @@
 # BhuvaMart admin authentication
 
-The Pages Function at `/api/admin` verifies Google Identity Services ID tokens against Google's published signing keys and checks the client ID, issuer, expiry, verified email, and a nonce tied to the sign-in browser. Apps Script looks up the normalized email in `Users` and binds the first approved sign-in to the stable Google subject. Gmail and Google Workspace identities are supported. The dashboard uses Google sign-in and needs no application passwords. [Google ID token verification](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) · [GIS JavaScript API](https://developers.google.com/identity/gsi/web/reference/js-reference)
+The Vercel admin dashboard uses usernames and passwords stored as salted hashes in `Users`. Use the [Vercel username and password setup](#vercel-username-and-password) below for the existing Vercel project. The earlier Pages gateway supports Google Identity Services for legacy deployments.
 
 The proxy sends signed requests to Apps Script using the existing timestamp and replay checks. Each hosted session uses a random 256-bit token in a host-only `Secure`, `HttpOnly`, `SameSite=Strict` cookie with an eight-hour absolute lifetime. The proxy forwards only its SHA-256 digest over the signed transport. Apps Script checks the current account and role on every protected request. Logout revokes the current session. Changes to an account's role or active status revoke all its sessions. Every browser request must be an exact-origin JSON POST. Google login also requires the browser challenge cookie and consumes the challenge once after successful verification.
 
@@ -41,7 +41,7 @@ Enable Advanced Sheets v4 in Apps Script and the Sheets API in its linked Cloud 
 
 | Sheet | Columns |
 | --- | --- |
-| `Users` | `user_id email role active google_subject revision created_at updated_at` |
+| `Users` | `user_id email role active google_subject revision created_at updated_at username password_hash` |
 | `Sessions` | `token_hash user_id created_at expires_at revoked_at login_nonce_hash mode` |
 | `AuditLogs` | `event_id event outcome timestamp actor target details` |
 
@@ -105,3 +105,25 @@ The backend suite runs Apps Script in a VM with in-memory Sheets, Script Propert
 | `npm run test:e2e` with Edge | 15 passed. Includes protected navigation, session restore and expiry, provisioning, production-build secret scan and storefront regressions. |
 | `npm run build` | Passed. Vite reports a bundle-size warning. |
 | `npm run lint` | Existing conditional React-hook errors in `src/pages/CheckoutPage.tsx`. |
+## Vercel username and password
+
+Update the existing Apps Script deployment with the current backend code. Run `migrateAdminAuthSchema` against its configured workbook to append `username` and `password_hash` to `Users`. If there are no users, set `FIRST_OWNER_EMAIL` and run `initializeFirstOwner` first. Update the existing web app deployment to the new version and keep its current URL.
+
+For the first active owner, enter a unique lowercase username in column I of that owner's row. Use 3–64 letters, digits, periods, underscores or hyphens and start with a letter or digit. Run this in PowerShell 7 to create the initial password hash. The prompt conceals the password.
+
+```powershell
+$adminPassword = Read-Host 'New admin password (15–128 characters)' -AsSecureString
+$adminPlaintext = ConvertFrom-SecureString $adminPassword -AsPlainText
+try {
+  if ($adminPlaintext.Length -lt 15 -or $adminPlaintext.Length -gt 128) { throw 'Use 15–128 characters.' }
+  $adminSalt = [Security.Cryptography.RandomNumberGenerator]::GetBytes(16)
+  $adminHash = [Security.Cryptography.Rfc2898DeriveBytes]::Pbkdf2(
+    [Text.Encoding]::UTF8.GetBytes($adminPlaintext), $adminSalt, 600000,
+    [Security.Cryptography.HashAlgorithmName]::SHA256, 32)
+  'pbkdf2-sha256${0}${1}${2}' -f 600000, [Convert]::ToHexString($adminSalt).ToLowerInvariant(), [Convert]::ToHexString($adminHash).ToLowerInvariant()
+} finally {
+  Remove-Variable adminPassword, adminPlaintext -ErrorAction SilentlyContinue
+}
+```
+
+Paste the resulting hash into column J of the same owner row. Keep the workbook restricted. Open the Vercel `/admin/login` and sign in with the username and original password. To set or change credentials for any admin afterward, use **Admin → Users → Set sign-in credentials**. Changing a password in the dashboard revokes that account's existing password sessions.

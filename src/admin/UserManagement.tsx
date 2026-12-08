@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { adminRoles, type AdminProfile, type AdminRole } from "./auth-profile";
 import { adminRequest } from "./live-services";
+import { isLocalStaging } from "./services";
 import { ErrorText, Field, Heading, Load, Panel, Table } from "./ui";
 import { useLoad, useToast } from "./ui-state";
 
@@ -26,7 +27,31 @@ function UserRow({ user, refresh }: { user: AdminProfile; refresh: () => void })
     if (!result.ok) { setError(result.error.message); return; }
     toast("Account updated");
     refresh();
-  }}>Save</button><ErrorText message={error}/></td></tr>;
+  }}>Save</button><ErrorText message={error}/>
+    {!isLocalStaging && <details className="ad-stack">
+      <summary>{user.username ? "Change sign-in credentials" : "Set sign-in credentials"}</summary>
+      <form className="ad-stack" method="post" onSubmit={async event => {
+        event.preventDefault();
+        if (pending) return;
+        const form = event.currentTarget;
+        const fields = new FormData(form);
+        setError("");
+        setPending(true);
+        const result = await adminRequest("setUserPassword", {
+          id: user.id, revision: user.revision, username: fields.get("username"), password: fields.get("password"),
+        });
+        setPending(false);
+        if (!result.ok) { setError(result.error.message); return; }
+        form.reset();
+        toast("Sign-in credentials saved");
+        refresh();
+      }}>
+        <Field label="Username"><input name="username" autoComplete="off" defaultValue={user.username} required minLength={3} maxLength={64}/></Field>
+        <Field label="New password"><input name="password" autoComplete="new-password" type="password" required minLength={15} maxLength={128}/></Field>
+        <button type="submit" disabled={pending}>Save credentials</button>
+      </form>
+    </details>}
+  </td></tr>;
 }
 
 export function UserManagement() {
@@ -37,7 +62,7 @@ export function UserManagement() {
   const state = useLoad(() => adminRequest<AdminProfile[]>("listUsers"), "users");
   const toast = useToast();
   return <><Heading title="User management"/>
-    <Panel title="Provision a Google account">
+    <Panel title="Provision an admin account">
       <form className="ad-form" onSubmit={async event => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -50,9 +75,9 @@ export function UserManagement() {
         setRole("STAFF");
         setActive(true);
         state.refresh();
-        toast("Account provisioned. Share the admin sign-in URL with the user.");
+        toast("Account provisioned.");
       }}>
-        <Field label="Google account email"><input name="email" type="email" required maxLength={254}/></Field>
+        <Field label="Account email"><input name="email" type="email" required maxLength={254}/></Field>
         <Field label="Role"><RoleSelect role={role} change={setRole}/></Field>
         <label><input type="checkbox" checked={active} onChange={event => setActive(event.target.checked)}/> Activate account</label>
         <ErrorText message={error}/><button className="ad-primary" disabled={pending}>Provision account</button>

@@ -54,6 +54,12 @@ function Layout({ children }: { children: ReactNode }) {
 }
 
 export function App() {
+  const isLoginAlias = /^\/login\/?$/i.test(window.location.pathname);
+
+  useEffect(() => {
+    if (isLoginAlias) window.location.replace("/admin/login");
+  }, [isLoginAlias]);
+
   useEffect(() => {
     const loader = document.getElementById("startup-loader");
     if (!loader) return;
@@ -66,6 +72,8 @@ export function App() {
       window.clearTimeout(timeout);
     };
   }, []);
+
+  if (isLoginAlias) return null;
 
   if (/^\/admin(?:\/|$)/i.test(window.location.pathname)) {
     return AdminApp ? (

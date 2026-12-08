@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { ArrowUpRight, ChartNoAxesCombined, ClipboardList, Grid2X2, Store, LayoutDashboard, LogOut, Menu, Package, PanelLeftClose, PanelLeftOpen, Settings as SettingsIcon, ShoppingBag, Tag, Users, Warehouse, X } from "lucide-react";
+import { ArrowUpRight, ChartNoAxesCombined, ClipboardList, Eye, EyeOff, Grid2X2, Store, LayoutDashboard, LogOut, Menu, Package, PanelLeftClose, PanelLeftOpen, Settings as SettingsIcon, ShoppingBag, Tag, Users, Warehouse, X } from "lucide-react";
 import { CategoryManager } from "./Catalogue";
 import { StorefrontEditor } from "./StorefrontEditor";
 import { Dashboard } from "./Dashboard";
@@ -11,7 +11,8 @@ import { adminRequest, adminSessionEnded } from "./live-services";
 import { ErrorText, Heading } from "./ui";
 import { ToastContext } from "./ui-state";
 import { AuditLogs } from "./AuditLogs";
-import { GoogleLogin } from "./GoogleLogin";
+import { PasswordLogin } from "./PasswordLogin";
+import { LoginLayout } from "./LoginLayout";
 import { UserManagement } from "./UserManagement";
 import { AdminProfileContext, type AdminProfile, type AdminRole } from "./auth-profile";
 import "./admin.css";
@@ -33,9 +34,8 @@ const demoSession = "bhuvamart-admin-demo";
 function StagingLogin() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  return <main className="ad-login ad"><section className="ad-panel">
-    <h1>Local staging access</h1>
-    <form className="ad-form" method="post" onSubmit={async event => {
+  return <LoginLayout title="Local staging access" description="Enter your local access key to sign in.">
+    <form className="ad-login-form ad-stack" method="post" onSubmit={async event => {
       event.preventDefault();
       if (pending) return;
       const form = event.currentTarget;
@@ -60,20 +60,40 @@ function StagingLogin() {
       <ErrorText message={error} />
       <button className="ad-primary" disabled={pending}>{pending ? "Checking access…" : "Sign in to staging"}</button>
     </form>
-  </section></main>;
+  </LoginLayout>;
 }
 
 function Login({ enter }: { enter: () => void }) {
   const [error, setError] = useState("");
-  return <main className="ad-login ad"><section className="ad-panel">
-    <div className="ad-login-mark">B</div><p className="ad-demo">Demo mode</p><h1>Administrator access</h1>
-    <p>Explore the BhuvaMart dashboard with fictional store data. Demo changes reset when you reload.</p>
-    <ErrorText message={error}/><button className="ad-primary" onClick={async () => {
+  const [showPassword, setShowPassword] = useState(false);
+  return <LoginLayout title="Administrator access" description="Sign in to the BhuvaMart demo dashboard.">
+    <form className="ad-login-form ad-stack" method="post" onSubmit={async event => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      setError("");
+      if (fields.get("username") !== "demo" || fields.get("password") !== "bhuvamart-demo") {
+        setError("The demo username or password is incorrect.");
+        return;
+      }
       const result = await services.auth.enterDemo();
       if (result.ok === false) return setError(result.error.message);
       enter();
-    }}>Enter admin demo</button><a href="/">View storefront <ArrowUpRight size={15}/></a>
-  </section></main>;
+    }}>
+      <label className="ad-field"><span>Username</span><input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required /></label>
+      <div className="ad-field">
+        <label htmlFor="admin-demo-password">Password</label>
+        <div className="ad-signin-password">
+          <input id="admin-demo-password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required />
+          <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(value => !value)}>
+            {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+          </button>
+        </div>
+      </div>
+      <ErrorText message={error} />
+      <button className="ad-primary" type="submit">Sign in</button>
+    </form>
+    <p className="ad-signin-demo">Demo username <code>demo</code> · Password <code>bhuvamart-demo</code></p>
+  </LoginLayout>;
 }
 
 function Shell({ signOut, profile, children }: { signOut: () => void; profile: AdminProfile | null; children: ReactNode }) {
@@ -160,7 +180,7 @@ function AdminRoutes() {
   if (pathname.replace(/\/$/, "") === "/admin/login") {
     if (session) return <Navigate to={profile?.role === "STAFF" ? "/admin/orders" : "/admin"} replace/>;
     if (isLocalStaging) return <StagingLogin />;
-    if (isLiveAdmin) return <GoogleLogin enter={enter} expired={expired}/>;
+    if (isLiveAdmin) return <PasswordLogin enter={enter} expired={expired}/>;
     return <Login enter={() => {
       if (import.meta.env.DEV && !isLiveAdmin) {
         sessionStorage.setItem(demoSession, "1");

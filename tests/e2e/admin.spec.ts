@@ -8,7 +8,9 @@ const live = testOrigin(livePort);
 async function enter(page: Page) {
   await page.goto(admin);
   await expect(page).toHaveURL(/\/admin\/login$/);
-  await page.getByRole("button", { name: "Enter admin demo" }).click();
+  await page.getByLabel("Username", { exact: true }).fill("demo");
+  await page.getByLabel("Password", { exact: true }).fill("bhuvamart-demo");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
 }
 const nav = (page: Page, name: string) => page.getByRole("navigation", { name: "Admin navigation" }).getByRole("link", { name });
@@ -25,20 +27,6 @@ test("production builds reject admin even with the flag set", async ({ page }) =
   await expect(page.locator("header").first()).toBeVisible();
 });
 
-async function mockGoogle(page: Page) {
-  await page.route("https://accounts.google.com/gsi/client", route => route.fulfill({
-    contentType: "application/javascript",
-    body: `window.google = { accounts: { id: {
-      initialize(options) { this.options = options; },
-      renderButton(element) {
-        const button = document.createElement("button");
-        button.textContent = "Sign in with Google";
-        button.onclick = () => this.options.callback({ credential: "mock-google-credential" });
-        element.append(button);
-      }
-    } } };`,
-  }));
-}
 const owner = { id: "owner", email: "owner@gmail.com", role: "OWNER", active: true, revision: 1 };
 const staff = { id: "staff", email: "staff@gmail.com", role: "STAFF", active: true, revision: 1 };
 const pageData = { items: [], total: 0, page: 1, size: 10 };
@@ -53,16 +41,13 @@ test("live build ships no demo fixture or runtime secret and requires a valid se
     }
     expect(script).not.toMatch(/demo-services|fixtures/);
   }
-  await mockGoogle(page);
   await page.addInitScript(() => sessionStorage.setItem("bhuvamart-admin-demo", "1"));
   let signedIn = false;
   await page.route("**/api/admin", async route => {
     const { action, input } = route.request().postDataJSON();
     switch (action) {
-      case "loginChallenge":
-        return route.fulfill({ json: { success: true, data: { clientId: "fixture.apps.googleusercontent.com", nonce: "fixture" } } });
-      case "login":
-        expect(input).toEqual({ credential: "mock-google-credential" });
+      case "passwordLogin":
+        expect(input).toEqual({ username: "owner", password: "browser-fixture-password" });
         signedIn = true;
         return route.fulfill({ json: { success: true, data: owner } });
       case "logout":
@@ -79,23 +64,22 @@ test("live build ships no demo fixture or runtime secret and requires a valid se
   });
   await page.goto(live + "/admin/orders");
   await expect(page).toHaveURL(/\/admin\/login$/);
-  await expect(page.getByRole("button", { name: "Enter admin demo" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Sign in with Google" }).click();
+  await page.getByLabel("Username", { exact: true }).fill("owner");
+  await page.getByLabel("Password", { exact: true }).fill("browser-fixture-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("complementary").getByText(owner.email)).toBeVisible();
   await page.goto(live + "/admin/categories");
   await expect(page.getByRole("heading", { name: "Categories", exact: true, level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/admin\/login$/);
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("mock-google-credential");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("browser-fixture-password");
 });
 
 test("staff navigation, direct route guard and session expiry", async ({ page }) => {
-  await mockGoogle(page);
   let expired = false;
   await page.route("**/api/admin", route => {
     const { action } = route.request().postDataJSON();
     if (action === "adminSession") return route.fulfill({ json: { success: true, data: staff } });
-    if (action === "loginChallenge") return route.fulfill({ json: { success: true, data: { clientId: "fixture", nonce: "fixture" } } });
     if (expired) return route.fulfill({ status: 401, json: { success: false } });
     return route.fulfill({ json: { success: true, data: pageData } });
   });
@@ -134,7 +118,7 @@ test("owner provisions an account and updates role and activation", async ({ pag
   });
   await page.goto(live + "/admin/users");
   await expect(page.getByRole("heading", { name: "User management" })).toBeVisible();
-  await page.getByLabel("Google account email").fill(staff.email);
+  await page.getByLabel("Account email").fill(staff.email);
   await page.getByRole("button", { name: "Provision account" }).click();
   const row = page.getByRole("row").filter({ hasText: staff.email });
   await row.getByLabel("Role").selectOption("ADMIN");
@@ -156,7 +140,7 @@ test("live admin outage shows retry and cannot use a saved demo session", async 
   await page.goto(live + "/admin/products");
   const error = page.getByRole("alert");
   await expect(error).toContainText("temporarily unavailable");
-  await expect(page.getByRole("button", { name: "Enter admin demo" })).toHaveCount(0);
+  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Products", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(error).toContainText("temporarily unavailable");

@@ -3,8 +3,9 @@ import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
-import { onRequest as adminGateway, verifyGoogleIdentity } from "../../functions/api/admin.js";
+import { handleAdminRequest, onRequest as adminGateway, verifyGoogleIdentity } from "../../functions/api/admin.js";
 import { onRequest as commerceGateway } from "../../functions/api/commerce.js";
+
 
 test("Phase 1 gateway defaults disable admin and commerce and gate order submission separately", async () => {
   const origin = "https://shop.example.invalid";
@@ -575,12 +576,12 @@ test("authentication migration preserves existing commerce data and initializes 
   const created = backend.admin("createProduct", { ...key(), product });
   const initialTabs = backend.props.getProperty("TAB_IDS");
   backend.headers.set("Users", [...backend.headers.get("Users"), "legacy_note"]);
-  backend.db.Users[0][8] = "Preserve this data";
+  backend.db.Users[0][10] = "Preserve this data";
   backend.runtime.migrateAdminAuthSchema();
   backend.runtime.setupDatabase();
   assert.equal(backend.props.getProperty("TAB_IDS"), initialTabs);
-  assert.equal(backend.headers.get("Users")[8], "legacy_note");
-  assert.equal(backend.db.Users[0][8], "Preserve this data");
+  assert.equal(backend.headers.get("Users")[10], "legacy_note");
+  assert.equal(backend.db.Users[0][10], "Preserve this data");
   assert.equal(backend.db.Products[0][0], created.id);
   assert.equal(backend.db.AuditLogs.length, 1);
   assert.equal(backend.props.getProperty("FIRST_OWNER_EMAIL"), null);
@@ -702,4 +703,43 @@ test("a lost role-change response fails closed until the committed change is rec
   assert.equal(backend.api("adminSession", {}, staff).error.code, "RETRY");
   assert.equal(backend.runtime.reconcileAdminAuthChange().blocked, false);
   assert.equal(backend.api("adminSession", {}, staff).error.code, "UNAUTHORIZED");
+});
+
+test("hosted password login uses a Users-sheet verifier and revokes sessions on reset", async () => {
+  const store = harness();
+  store.initialize();
+  const owner = store.login();
+  const origin = "https://store.example.invalid";
+  const env = { BHUVAMART_ENABLE_ADMIN: "true", BHUVAMART_ADMIN_ORIGIN: origin };
+  const sent = [];
+  const backend = async (_, action, input, client, hash) => {
+    sent.push(input);
+    return store.api(action.slice("admin:".length), input, hash);
+  };
+  const post = (action, input = {}, cookie = "") => handleAdminRequest({
+    env, passwordOnly: true,
+    request: new Request(origin + "/api/admin", {
+      method: "POST", headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ action, input }),
+    }),
+  }, { backend });
+  const { id, revision } = owner.result.data;
+  const password = "browser-test-password";
+  const ownerCookie = "__Host-bhuvamart-admin=" + "e".repeat(64);
+  const ownerTokenHash = createHash("sha256").update("e".repeat(64)).digest("hex");
+  store.db.Sessions[0][0] = ownerTokenHash;
+  assert.equal((await post("loginChallenge")).status, 404);
+  assert.equal((await post("passwordLookup", { username: "owner" }, ownerCookie)).status, 404);
+  const configured = await post("setUserPassword", { id, revision, username: "owner", password }, ownerCookie);
+  assert.equal(configured.status, 200);
+  assert.match(store.db.Users[0][9], /^pbkdf2-sha256\$600000\$/);
+  assert.equal(JSON.stringify(await configured.json()).includes(store.db.Users[0][9]), false);
+  assert.equal((await post("passwordLogin", { username: "owner", password: "incorrect" })).status, 401);
+  const result = await post("passwordLogin", { username: "OWNER", password });
+  assert.equal(result.status, 200);
+  const cookie = result.headers.getSetCookie()[0].split(";")[0];
+  assert.equal((await post("adminSession", {}, cookie)).status, 200);
+  assert.equal(JSON.stringify(sent).includes(password), false);
+  assert.equal((await post("setUserPassword", { id, revision: revision + 1, username: "owner", password: "replacement-password" }, cookie)).status, 200);
+  assert.equal((await post("adminSession", {}, cookie)).status, 401);
 });

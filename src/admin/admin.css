@@ -28,7 +28,7 @@
 .ad-owner { border-top: 1px solid #496359; margin: auto 16px 0; padding: 15px 0; display: flex; align-items: center; gap: 10px; }
 .ad-owner > div { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ad-owner small { display: block; color: #bccfc6; white-space: nowrap; }
-.ad-avatar, .ad-login-mark { display: grid; background: #466e5b; color: white; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 50%; }
+.ad-avatar { display: grid; background: #466e5b; color: white; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 50%; }
 .ad-owner button, .ad-drawer .ad-brand button { background: transparent; border: 0; color: #d8e7df; margin-left: auto; padding: 5px; }
 .ad-owner button:hover, .ad-drawer .ad-brand button:hover { background: #305246; }
 .ad-collapsed .ad-sidebar .ad-owner { flex-direction: column; }
@@ -110,8 +110,65 @@
 .ad-drawer-content { min-height: 100%; }
 .ad-login { display: grid; place-items: center; padding: 18px; }
 .ad-login section { max-width: 410px; display: grid; justify-items: start; gap: 13px; padding: 28px; }
-.ad-login-mark { font-weight: 800; font-size: 18px; }
-.ad-login a { display: inline-flex; gap: 5px; align-items: center; }
+.ad-signin {
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 5vw, 72px);
+  background: radial-gradient(ellipse at 12% 4%, #e8f5c9, transparent 64%), #d4e8b4;
+}
+.ad-signin-frame {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  width: min(100%, 1120px);
+  min-height: 620px;
+  padding: 12px;
+  gap: 12px;
+  background: #203e2c;
+  border-radius: 34px;
+  box-shadow: 0 28px 65px #253b2840;
+}
+.ad-signin-art {
+  border-radius: 23px;
+  background: #a2ba7b url("/bhuvamart-login-art.png") center / cover no-repeat;
+}
+.ad-signin-card {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: clamp(26px, 5vw, 66px);
+  border-radius: 23px;
+  background: #fcfdf8;
+}
+.ad-signin-content { display: grid; gap: 22px; justify-items: start; width: min(100%, 345px); }
+.ad-signin-logo { display: block; width: 150px; height: auto; object-fit: contain; }
+.ad-signin-intro { display: grid; gap: 10px; }
+.ad-signin h1 { font-size: clamp(30px, 4vw, 46px); letter-spacing: -.055em; }
+.ad-signin p { margin: 0; color: #506457; }
+.ad-login-form { width: 100%; }
+.ad-signin .ad-login-form input { border-radius: 14px; min-height: 49px; padding: 10px 14px; }
+.ad-signin-password { position: relative; }
+.ad-signin .ad-signin-password input { padding-inline-end: 54px; }
+.ad-signin-password button {
+  position: absolute;
+  inset: 4px 4px 4px auto;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+}
+.ad-signin .ad-primary { min-height: 49px; border-radius: 14px; background: #b6df75; border-color: #b6df75; color: #20351c; font-weight: 750; }
+.ad-signin .ad-primary:hover { background: #a5cf64; }
+.ad-signin .ad-signin-demo { font-size: 13px; overflow-wrap: anywhere; }
+.ad-signin-back { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; }
+@media (max-width: 700px) {
+  .ad-signin-frame { grid-template-columns: minmax(0, 1fr); min-height: 0; max-width: 460px; padding: 8px; gap: 8px; border-radius: 26px; }
+  .ad-signin-art { min-height: clamp(130px, 36vw, 205px); background-position: center 67%; }
+  .ad-signin-art, .ad-signin-card { border-radius: 18px; }
+}
 .ad-skip { position: fixed; top: -70px; left: 8px; z-index: 3; background: white; padding: 8px; }
 .ad-skip:focus { top: 8px; }
 @media (max-width: 900px) {

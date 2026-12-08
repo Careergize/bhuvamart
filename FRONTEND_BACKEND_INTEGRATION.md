@@ -14,15 +14,15 @@ Use the supplied [Apps Script web app](https://script.google.com/macros/s/AKfycb
 | --- | --- | --- |
 | Server runtime | `BHUVAMART_APPS_SCRIPT_URL` | The supplied `/exec` URL |
 | Server runtime, Secret | `BHUVAMART_PROXY_SECRET` | Exact existing Apps Script `API_SHARED_SECRET` for that deployment, at least 32 characters |
+| Server runtime | `BHUVAMART_ADMIN_APPS_SCRIPT_URL` | Optional admin URL override. The admin route defaults to the [new admin Apps Script deployment](https://script.google.com/macros/s/AKfycbz-lNh3hYhcIXk-k8gdd0XcC9Agbq7PXpsXLzQYwNUjUF4AvEjV9MZGI4ooeVEMSGhWoQ/exec). |
+| Server runtime, Secret | `BHUVAMART_ADMIN_PROXY_SECRET` | Exact `API_SHARED_SECRET` from the Apps Script project serving the admin URL, at least 32 characters |
 | Server runtime | `BHUVAMART_ADMIN_ORIGIN` | `https://bhuvamart-git-main-careergize.vercel.app` for the supplied alias, or the exact HTTPS origin used for that deployment's admin sign-in, with no path or trailing slash |
-| Server runtime | `BHUVAMART_GOOGLE_CLIENT_ID` | Existing Google Web OAuth client ID ending in `.apps.googleusercontent.com` |
 | Build | `VITE_ENABLE_LIVE_ADMIN` | `true` to include the hosted dashboard |
 | Server runtime | `BHUVAMART_ENABLE_ADMIN`, `BHUVAMART_ENABLE_COMMERCE` | `true` for each |
 | Server runtime | `BHUVAMART_ENABLE_ORDER_SUBMISSION` | `false` throughout verification |
 
-Set the signing secret only as `BHUVAMART_PROXY_SECRET` in Vercel. The functions use it to sign server-to-server requests. The browser receives the public OAuth client ID through the login challenge. The popup callback requires no OAuth client secret or redirect URI for this application. In Google Cloud **Google Auth Platform → Clients → existing Web application → Authorized JavaScript origins**, add the exact origin used for admin sign-in. The gateway accepts one admin origin per deployment environment, and Apps Script must recognize the signed-in Google account as an active provisioned `OWNER`, `ADMIN` or `STAFF`. [Authentication setup](./ADMIN_AUTHENTICATION.md) · [Google Identity setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+Configure each signing secret in the matching Vercel environment. The browser posts to same-origin `/api/admin`, which signs and forwards the request. Opening the Apps Script URL directly returns `UNAUTHORIZED` unless requesting public health. The admin gateway accepts one exact origin per environment. [First owner password setup](./ADMIN_AUTHENTICATION.md#vercel-username-and-password)
 
-The Vercel admin function validates the Google credential's audience with `BHUVAMART_GOOGLE_CLIENT_ID` and sends a signed identity payload to Apps Script. The OAuth client ID has no corresponding Apps Script property. The existing deployment can be reused if it already supports signed catalogue and admin operations, points to the initialized workbook, and has an active administrator.
 
 Commit the root Vercel config, both `api/` entry points, the shared gateway changes under `functions/api/`, and this guide. Push a verification branch to the connected repository for a Preview deployment or merge into the project's Production Branch after verification. For an env-only change, open **Deployments → target deployment → ⋯ → Redeploy**, select the intended environment if prompted, and confirm. Select a deployment from the updated commit so redeploying picks up both the application changes and current environment values.
 
@@ -31,7 +31,7 @@ Commit the root Vercel config, both `api/` entry points, the shared gateway chan
 1. Open the stable alias while signed into Vercel if Deployment Protection is enabled. Reload storefront and admin deep links directly. The app and its JS/CSS should load. Unauthenticated admin routes should show the sign-in page.
 2. Open `/api/commerce?action=health` on that origin. Expect HTTP 200 and `data.healthy: true`. This is a signed check of the workbook Settings tab. The direct Apps Script GET health probe only shows transport reachability.
 3. Open `/api/commerce?action=catalogue`. Expect published products, categories, storefront content and settings, with `data.orderSubmissionEnabled: false`. Compare visible products, category navigation, banners and business information on the storefront with the returned data.
-4. In a signed-out admin session, check that a same-origin JSON POST to `/api/admin` with `{"action":"adminSession","input":{}}` returns JSON HTTP 401. The login challenge should return HTTP 200 and a public client ID. Sign in using an existing authorized Google account and confirm read access to dashboard metrics and catalogue/settings screens permitted for that role. Sign-in itself creates authentication session and audit entries.
+4. An unauthenticated `adminSession` request should return HTTP 401. Sign in with a provisioned username and password and confirm dashboard metrics and role-scoped data access.
 
 ## API integration matrix
 
@@ -42,7 +42,7 @@ Every row below is connected in local source and awaits signed verification agai
 | Catalogue and detail | `catalogue` | Published product and category data, detail lookup, search, sort, filtering, inventory availability and backend rankings |
 | Homepage and public business information | `catalogue` | Published banners, announcements, sections, branding, contact, policy and social fields |
 | Guest bag, checkout and confirmation | `quote`, `coupon`, `order` | Google Sheets determines availability, discounts and totals. Quotes and receipts use paise. Only a validated receipt supplies an order reference. |
-| Admin authentication | Gateway `loginChallenge`, `login`, `adminSession`, `logout` | Google identity, backend role and session, expiry and revocation |
+| Admin authentication | Gateway `passwordLogin`, `adminSession`, `logout` | Users-sheet account, backend role, session expiry and revocation |
 | Overview and analytics | `getDashboardMetrics` | Order value, collected revenue, counts, recent orders, stock and trends |
 | Products and categories | `listAdminProducts`, `getAdminProduct`, `createProduct`, `updateProduct`, `archiveProduct`, `duplicateProduct`, `listAdminCategories`, `createCategory`, `updateCategory` | Product status controls publication. Existing category forms save publication and archive state as part of editing. |
 | Orders and settlement | `listOrders`, `getOrder`, `updateOrderStatus`, `exportOrders`, `recordCodPayment` | Fulfilment, tracking, cancellation and authorized evidence-based COD settlement |
@@ -71,7 +71,7 @@ The production build passed and a search of its JavaScript found none of the kno
 
 - [x] Verify that the supplied Google deployment responds to public health.
 - [ ] Configure the matching runtime secret, OAuth client, exact hosted origin and Apps Script runtime properties.
-- [ ] Run a signed health check and signed catalogue reads. Check unauthorized admin requests and provisioned Google sessions for the applicable roles.
+- [ ] Run a signed health check and signed catalogue reads. Check unauthorized admin requests and password sessions for the applicable roles.
 - [ ] Confirm isolation and obtain explicit approval before running live record mutations. Verify create, publish, reprice and archive for a synthetic product and category, and publish and disable a synthetic banner. Verify the Sheet and storefront reads after each change.
 - [ ] On the approved isolated deployment, verify quote, duplicate submission, committed order, dashboard visibility, stock decrement and fulfilment status. Keep production order acceptance closed through this validation.
 - [ ] Confirm the actual hosting account and plan before deploying. Approve the tracking consent configuration and Purchase definition before enabling tracking.

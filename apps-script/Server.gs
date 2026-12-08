@@ -30,7 +30,7 @@ function doPost(event) {
       const operation = Object.prototype.hasOwnProperty.call(ADMIN_ALIASES, name) ? ADMIN_ALIASES[name] : name;
       if (!isUuid(nonce)) fail("FORBIDDEN", "Administrator access is unavailable.");
       if (![...ADMIN_ACTIONS, "loginAttempt", "loginDenied", "login", "logout", "listUsers",
-        "provisionUser", "updateUser", "listSecurityAuditLogs"].includes(operation)) fail("NOT_FOUND", "Operation not available.");
+        "provisionUser", "updateUser", "setUserPassword", "passwordLookup", "passwordSession", "listSecurityAuditLogs"].includes(operation)) fail("NOT_FOUND", "Operation not available.");
       if (props.getProperty("SCHEMA_VERSION") !== SCHEMA_VERSION) fail("UNAVAILABLE", "Initialize the database before using the admin API.");
       const data = scriptLock(() => {
         const rateKey = "admin-rate:" + clientKey + ":" + Math.floor(Date.now() / 60000);

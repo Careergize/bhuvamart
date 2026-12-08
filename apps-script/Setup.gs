@@ -37,7 +37,8 @@ function migrateAdminAuthSchema() {
       if (!sheet || !sheet.getLastRow()) continue;
       const expected = fields.split(" ");
       const actual = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-      if (!actual[0] || actual.slice(0, expected.length).some((value, index) => value !== expected[index])) {
+      const minimum = name === "Users" ? 8 : expected.length;
+      if (!actual[0] || actual.length < minimum || actual.slice(0, expected.length).some((value, index) => value !== expected[index])) {
         throw new Error("Unexpected headers in " + name + ". Back up and reconcile the columns before migrating.");
       }
     }

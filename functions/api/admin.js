@@ -6,6 +6,9 @@ const sessionCookie = "__Host-bhuvamart-admin";
 const challengeCookie = "__Host-bhuvamart-login";
 const clientIdPattern = /^[\w-]+\.apps\.googleusercontent\.com$/;
 const tokenPattern = /^[a-f0-9]{64}$/;
+const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,63}$/;
+const passwordHashPattern = /^pbkdf2-sha256\$600000\$([a-f0-9]{32})\$([a-f0-9]{64})$/;
+const passwordIterations = 600000;
 const encoder = new TextEncoder();
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 export const randomAdminToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -13,6 +16,22 @@ export const hashAdminToken = async value => hex(new Uint8Array(await crypto.sub
 const decode = value => Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), character => character.charCodeAt(0));
 const parse = value => JSON.parse(new TextDecoder().decode(decode(value)));
 const denied = () => failure("UNAUTHORIZED", "Sign in with an approved administrator account.", 401);
+
+async function derivePassword(password, salt) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({
+    name: "PBKDF2", hash: "SHA-256", salt, iterations: passwordIterations,
+  }, key, 256));
+}
+
+async function passwordMatches(password, storedHash) {
+  const parts = typeof storedHash === "string" && passwordHashPattern.exec(storedHash);
+  const salt = parts ? Uint8Array.from(parts[1].match(/../g), value => parseInt(value, 16)) : new Uint8Array(16);
+  const expected = parts ? Uint8Array.from(parts[2].match(/../g), value => parseInt(value, 16)) : new Uint8Array(32);
+  const actual = await derivePassword(password, salt);
+  const difference = actual.reduce((result, byte, index) => result | (byte ^ expected[index]), 0);
+  return Boolean(parts) && difference === 0;
+}
 
 let keyCache;
 let keyFetch;
@@ -93,7 +112,7 @@ export function onRequest(context) {
   return handleAdminRequest(context);
 }
 
-export async function handleAdminRequest({ request, env, clientIp }, { backend = callBackend, verify = verifyGoogleIdentity } = {}) {
+export async function handleAdminRequest({ request, env, clientIp, passwordOnly = false }, { backend = callBackend, verify = verifyGoogleIdentity } = {}) {
   const url = new URL(request.url);
   if (env.BHUVAMART_ENABLE_ADMIN !== "true") return failure("NOT_FOUND", "Admin API unavailable.", 404);
   if (url.protocol !== "https:" || url.origin !== env.BHUVAMART_ADMIN_ORIGIN ||
@@ -106,11 +125,29 @@ export async function handleAdminRequest({ request, env, clientIp }, { backend =
     if (!operation) return failure("INVALID", "Invalid admin operation.", 422);
     const { action, input } = operation;
     const client = clientIp ?? (request.headers.get("CF-Connecting-IP") || "unknown");
+    if (passwordOnly && (action === "login" || action === "loginChallenge")) return failure("NOT_FOUND", "Operation not available.", 404);
     if (action === "loginChallenge") {
       if (!clientIdPattern.test(env.BHUVAMART_GOOGLE_CLIENT_ID)) throw new Error("Google login unavailable");
       const nonce = randomAdminToken();
       return setCookie(response({ success: true, data: { nonce, clientId: env.BHUVAMART_GOOGLE_CLIENT_ID } }),
         challengeCookie, nonce, 300);
+    }
+    if (action === "passwordLogin") {
+      const username = typeof input.username === "string" ? input.username.trim().toLowerCase() : "";
+      const { password } = input;
+      if (!usernamePattern.test(username) || typeof password !== "string" || !password.length || password.length > 128) return denied();
+      const limit = await backend(env, "admin:loginAttempt", {}, client);
+      if (!limit.success) return adminResult(limit);
+      const lookup = await backend(env, "admin:passwordLookup", { username }, client);
+      if (!lookup.success) return adminResult(lookup);
+      if (!await passwordMatches(password, lookup.data?.hash)) return adminResult(await backend(env, "admin:loginDenied", {}, client));
+      const token = randomAdminToken();
+      const saved = await backend(env, "admin:passwordSession", {
+        username, id: lookup.data.id, revision: lookup.data.revision, tokenHash: await hashAdminToken(token),
+      }, client);
+      if (!saved.success) return adminResult(saved);
+      const result = setCookie(adminResult(saved), sessionCookie, token, 28800);
+      return setCookie(result, challengeCookie, "", 0);
     }
     if (action === "login") {
       // Charge all attempts before expensive verification or user lookup.
@@ -131,10 +168,27 @@ export async function handleAdminRequest({ request, env, clientIp }, { backend =
       const result = setCookie(adminResult(saved), sessionCookie, token, 28800);
       return setCookie(result, challengeCookie, "", 0);
     }
-    if (["loginAttempt", "loginDenied"].includes(action)) return failure("NOT_FOUND", "Operation not available.", 404);
+    if (["loginAttempt", "loginDenied", "passwordLookup", "passwordSession"].includes(action)) return failure("NOT_FOUND", "Operation not available.", 404);
     const token = cookie(request, sessionCookie);
     if (!token) return action === "logout" ? setCookie(response({ success: true, data: null }), sessionCookie, "", 0) : denied();
-    const result = adminResult(await backend(env, "admin:" + action, input, client, await hashAdminToken(token)), action);
+    const tokenHash = await hashAdminToken(token);
+    if (action === "setUserPassword") {
+      const owner = await backend(env, "admin:adminSession", {}, client, tokenHash);
+      if (!owner.success) return adminResult(owner);
+      if (owner.data?.role !== "OWNER") return failure("FORBIDDEN", "Only an owner can set passwords.", 403);
+      const username = typeof input.username === "string" ? input.username.trim().toLowerCase() : "";
+      const { password } = input;
+      if (!usernamePattern.test(username) || typeof password !== "string" || password.length < 15 || password.length > 128) {
+        return failure("INVALID", "Use a 3–64 character username and a 15–128 character password.", 422);
+      }
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const hash = await derivePassword(password, salt);
+      return adminResult(await backend(env, "admin:setUserPassword", {
+        id: input.id, revision: input.revision, username,
+        passwordHash: `pbkdf2-sha256$${passwordIterations}$${hex(salt)}$${hex(hash)}`,
+      }, client, tokenHash));
+    }
+    const result = adminResult(await backend(env, "admin:" + action, input, client, tokenHash), action);
     if (result.status === 401 || (action === "logout" && result.ok)) return setCookie(result, sessionCookie, "", 0);
     return result;
   } catch {
