@@ -12,7 +12,6 @@ export default {
         BHUVAMART_PROXY_SECRET: process.env.BHUVAMART_ADMIN_PROXY_SECRET,
       },
       clientIp: request.headers.get("x-vercel-forwarded-for") || "unknown",
-      passwordOnly: true,
     });
   },
 };

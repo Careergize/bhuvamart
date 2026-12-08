@@ -3,6 +3,7 @@ import { adminRequest } from "./live-services";
 import type { AdminProfile } from "./auth-profile";
 import { ErrorText } from "./ui";
 import { LoginLayout } from "./LoginLayout";
+import { GoogleLogin } from "./GoogleLogin";
 
 export function PasswordLogin({ enter, expired }: { enter: (profile: AdminProfile) => void; expired: boolean }) {
   const [error, setError] = useState("");
@@ -11,6 +12,7 @@ export function PasswordLogin({ enter, expired }: { enter: (profile: AdminProfil
   return <LoginLayout title="Administrator access" description={expired
     ? "Your session ended. Sign in again to continue."
     : "Sign in to the BhuvaMart dashboard."}>
+    {import.meta.env.PROD && <GoogleLogin enter={enter} />}
     <form className="ad-login-form ad-stack" method="post" onSubmit={async event => {
       event.preventDefault();
       if (pending) return;

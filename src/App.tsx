@@ -14,6 +14,7 @@ import { WishlistPage } from "./pages/WishlistPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { MobileBottomNav } from "./components/MobileBottomNav";
 import { StagingCatalogue } from "./commerce/StagingCatalogue";
+import { StorefrontMetadata } from "./commerce/StorefrontMetadata";
 import { liveStorefrontEnabled } from "./commerce/useCatalogue";
 import { LiveCheckout, LiveOrderConfirmation } from "./commerce/LiveCheckout";
 
@@ -87,7 +88,7 @@ export function App() {
     <CartProvider>
       <BrowserRouter>
         <ScrollToTop />
-        <StagingCatalogue><Layout>
+        <StagingCatalogue><StorefrontMetadata /><Layout>
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/product/:id" element={<ProductDetailsPage />} />
