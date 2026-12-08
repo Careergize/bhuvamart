@@ -6,9 +6,11 @@ import {
 } from "react";
 import type { Product, Order } from "../types";
 import { mockProducts } from "../data/mockProducts";
+import { liveStorefrontEnabled, stagingPreviewEnabled } from "../commerce/useCatalogue";
 
 export interface CartItemType {
   itemKey: string;
+  backendId?: string;
   id: number;
   title: string;
   category: string;
@@ -54,13 +56,14 @@ export interface CartContextType {
 
 export const CartContext = createContext<CartContextType | undefined>(undefined);
 
-const CART_STORAGE_KEY = "eshop_cart_items";
-const WISHLIST_STORAGE_KEY = "eshop_wishlist_items";
-const LAST_ORDER_STORAGE_KEY = "eshop_last_order";
-const ORDERS_LIST_STORAGE_KEY = "eshop_orders_list";
+const storagePrefix = liveStorefrontEnabled ? "live_" : stagingPreviewEnabled ? "staging_" : "";
+const CART_STORAGE_KEY = storagePrefix + "eshop_cart_items";
+const WISHLIST_STORAGE_KEY = storagePrefix + "eshop_wishlist_items";
+const LAST_ORDER_STORAGE_KEY = storagePrefix + "eshop_last_order";
+const ORDERS_LIST_STORAGE_KEY = storagePrefix + "eshop_orders_list";
 
 // Initial seed orders for realistic order history
-const INITIAL_SEED_ORDERS: Order[] = [
+const INITIAL_SEED_ORDERS: Order[] = import.meta.env.DEV ? [
   {
     orderId: "ESH-829104",
     createdAt: "26 Sep 2026, 04:30 PM",
@@ -122,7 +125,7 @@ const INITIAL_SEED_ORDERS: Order[] = [
     estimatedDelivery: "Expected by Tomorrow, 1 Oct",
     status: "Shipped",
   },
-];
+] : [];
 
 export function CartProvider({ children }: { children: ReactNode }) {
   // Cart state persisted to localStorage
@@ -140,15 +143,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
     try {
       const saved = localStorage.getItem(WISHLIST_STORAGE_KEY);
       if (saved) return JSON.parse(saved);
+      if (stagingPreviewEnabled || import.meta.env.PROD) return [];
       return [mockProducts[0], mockProducts[4]]; // Seed with 2 curated favorites
     } catch {
-      return [mockProducts[0], mockProducts[4]];
+      return stagingPreviewEnabled || import.meta.env.PROD ? [] : [mockProducts[0], mockProducts[4]];
     }
   });
 
   // Orders list state persisted to localStorage
   const [orders, setOrders] = useState<Order[]>(() => {
     try {
+      if (liveStorefrontEnabled) return [];
       const saved = localStorage.getItem(ORDERS_LIST_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -161,15 +166,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
           return updated;
         }
       }
-      return INITIAL_SEED_ORDERS;
+      return stagingPreviewEnabled ? [] : INITIAL_SEED_ORDERS;
     } catch {
-      return INITIAL_SEED_ORDERS;
+      return stagingPreviewEnabled ? [] : INITIAL_SEED_ORDERS;
     }
   });
 
   // Last completed order
   const [lastOrder, setLastOrder] = useState<Order | null>(() => {
     try {
+      if (liveStorefrontEnabled) return null;
       const saved = localStorage.getItem(LAST_ORDER_STORAGE_KEY);
       return saved ? JSON.parse(saved) : null;
     } catch {
@@ -215,7 +221,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(ORDERS_LIST_STORAGE_KEY, JSON.stringify(orders));
+      if (!liveStorefrontEnabled) localStorage.setItem(ORDERS_LIST_STORAGE_KEY, JSON.stringify(orders));
     } catch (e) {
       console.error("Failed to save orders to localStorage", e);
     }
@@ -223,6 +229,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
+      if (liveStorefrontEnabled) return;
       if (lastOrder) {
         localStorage.setItem(LAST_ORDER_STORAGE_KEY, JSON.stringify(lastOrder));
       }
@@ -256,6 +263,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           ...prevCart,
           {
             itemKey,
+            backendId: product.backendId,
             id: product.id,
             title: product.title,
             category: product.category,

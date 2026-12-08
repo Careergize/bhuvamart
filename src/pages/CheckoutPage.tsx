@@ -27,6 +27,21 @@ export function CheckoutPage() {
 
   const navigate = useNavigate();
 
+  // Address Form State
+  const [formData, setFormData] = useState<ShippingAddress>({
+    fullName: "Priya Sharma",
+    phone: "9000000000",
+    pincode: "682001",
+    street: "Villa 12, Marine Drive",
+    city: "Kochi",
+    state: "Kerala",
+    landmark: "Near High Court Junction",
+  });
+
+  const [formErrors, setFormErrors] = useState<Partial<Record<keyof ShippingAddress, string>>>({});
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
+  const [isPlacingOrder, setIsPlacingOrder] = useState<boolean>(false);
+
   if (cart.length === 0) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center px-4 text-center">
@@ -43,21 +58,6 @@ export function CheckoutPage() {
       </div>
     );
   }
-
-  // Address Form State
-  const [formData, setFormData] = useState<ShippingAddress>({
-    fullName: "Priya Sharma",
-    phone: "9000000000",
-    pincode: "682001",
-    street: "Villa 12, Marine Drive",
-    city: "Kochi",
-    state: "Kerala",
-    landmark: "Near High Court Junction",
-  });
-
-  const [formErrors, setFormErrors] = useState<Partial<Record<keyof ShippingAddress, string>>>({});
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
-  const [isPlacingOrder, setIsPlacingOrder] = useState<boolean>(false);
 
   const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;

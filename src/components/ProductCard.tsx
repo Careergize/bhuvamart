@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Star, Heart, ShoppingBag, Check } from "lucide-react";
 import { useCart } from "../context/useCart";
 import type { Product } from "../types";
+import { liveStorefrontEnabled, stagingPreviewEnabled } from "../commerce/useCatalogue";
 
 interface ProductCardProps {
   product: Product;
@@ -85,13 +86,13 @@ export function ProductCard({ product }: ProductCardProps) {
 
           {/* Category Tag & Rating Badge */}
           <div className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5">
-            <div className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-bold text-[#102F32] shadow-xs backdrop-blur-xs">
+            {product.reviewsCount > 0 && <div className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-bold text-[#102F32] shadow-xs backdrop-blur-xs">
               <Star size={10} className="fill-amber-400 text-amber-400" />
               <span>{product.rating}</span>
               <span className="text-stone-400 font-normal text-[9px]">
                 ({product.reviewsCount})
               </span>
-            </div>
+            </div>}
             {product.badge && (
               <span className="rounded-full bg-[#00545B]/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white shadow-xs backdrop-blur-xs">
                 {product.badge}
@@ -159,13 +160,14 @@ export function ProductCard({ product }: ProductCardProps) {
           </div>
 
           {/* Delivery & Trust Line */}
-          <div className="mt-1.5 flex items-center gap-2 text-[10px] text-stone-500 font-medium">
+          {liveStorefrontEnabled ? product.codAvailable && <p className="mt-1.5 text-[10px]">COD available</p>
+          : <div className="mt-1.5 flex items-center gap-2 text-[10px] text-stone-500 font-medium">
             <span className="text-emerald-700 font-semibold flex items-center gap-0.5">
               ✓ Free Delivery
             </span>
             <span>•</span>
             <span>COD Available</span>
-          </div>
+          </div>}
         </div>
       </Link>
 
@@ -202,13 +204,14 @@ export function ProductCard({ product }: ProductCardProps) {
         <button
           type="button"
           onClick={handleQuickAdd}
+          disabled={(stagingPreviewEnabled || liveStorefrontEnabled) && !product.inStock}
           className={`flex w-full items-center justify-center gap-1.5 rounded-full py-1.5 sm:py-2 text-xs font-bold tracking-wide transition-all duration-200 ${
             isAddedAnim
               ? "bg-[#00545B] text-white shadow-xs"
               : "border border-[#C8DDD2] bg-[#F7FBF8] text-[#102F32] hover:bg-[#00545B] hover:text-white hover:border-[#00545B] active:scale-[0.98]"
           }`}
         >
-          {isAddedAnim ? (
+          {(stagingPreviewEnabled || liveStorefrontEnabled) && !product.inStock ? "Out of stock" : isAddedAnim ? (
             <>
               <Check size={13} /> Added
             </>

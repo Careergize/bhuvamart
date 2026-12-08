@@ -5,7 +5,7 @@ import {
   type ChangeEvent,
 } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { mockProducts } from "../data/mockProducts";
+import { useCatalogue } from "../commerce/useCatalogue";
 import { useCart } from "../context/useCart";
 import { ProductCard } from "../components/ProductCard";
 import type { Product } from "../types";
@@ -35,6 +35,18 @@ const AVAILABLE_COLORS = [
 
 export function ProductDetailsPage() {
   const { id } = useParams<{ id: string }>();
+  const { products, staging, loading, error } = useCatalogue();
+  const product = products.find(item => item.id === Number(id)) || (!staging ? products[0] : undefined);
+  if (!product) return <div className="mx-auto max-w-7xl px-4 py-12">
+    <p role={loading ? "status" : "alert"}>{loading ? "Loading product…" : error || "Product is unavailable."}</p>
+    <Link to="/">Return to catalogue</Link>
+  </div>;
+  return <ProductDetails product={product} products={products} staging={staging} id={id} />;
+}
+
+function ProductDetails({ product, products, staging, id }: {
+  product: Product; products: Product[]; staging: boolean; id: string | undefined;
+}) {
   const navigate = useNavigate();
   const {
     addToCart,
@@ -44,8 +56,6 @@ export function ProductDetailsPage() {
     checkPincode,
     showToast,
   } = useCart();
-
-  const product = mockProducts.find((p) => p.id === Number(id)) || mockProducts[0];
 
   // State hooks
   const [selectedImageIndex, setSelectedImageIndex] = useState<number>(0);
@@ -92,7 +102,7 @@ export function ProductDetailsPage() {
   const displayPrice = `₹${Math.round(product.price).toLocaleString("en-IN")}`;
   const displayOriginalPrice = `₹${Math.round(product.originalPrice).toLocaleString("en-IN")}`;
 
-  const similarProducts: Product[] = mockProducts
+  const similarProducts: Product[] = products
     .filter((p) => p.category === product.category && p.id !== product.id)
     .slice(0, 4);
 
@@ -106,7 +116,7 @@ export function ProductDetailsPage() {
   const thumbnails =
     product.images && product.images.length > 0
       ? product.images
-      : [
+      : staging ? ["/bhuvamart-logo.png"] : [
           "https://images.unsplash.com/photo-1581044777550-4cfa60707c03?auto=format&fit=crop&w=800&q=80",
           "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=800&q=80",
           "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80",
@@ -242,15 +252,15 @@ export function ProductDetailsPage() {
             <div>
               {/* Category Subtitle & Rating Row */}
               <div className="flex items-center justify-between text-xs text-[#58736B] font-semibold">
-                <span>{product.subcategory || "Female's Style"}</span>
+                <span>{product.subcategory || (staging ? product.category : "Female's Style")}</span>
 
-                <div className="flex items-center gap-1 text-amber-500 font-bold text-xs">
+                {(!staging || product.reviewsCount > 0) && <div className="flex items-center gap-1 text-amber-500 font-bold text-xs">
                   <Star size={13} className="fill-amber-400 text-amber-400" />
                   <span className="text-[#102F32]">{product.rating}</span>
                   <span className="text-stone-400 font-normal">
                     ({product.reviewsCount})
                   </span>
-                </div>
+                </div>}
               </div>
 
               {/* Product Title */}
@@ -364,7 +374,7 @@ export function ProductDetailsPage() {
             )}
 
             {/* Pincode & Delivery Check */}
-            <div className="rounded-2xl border border-[#D9E8DF] bg-white p-4">
+            {!staging && <div className="rounded-2xl border border-[#D9E8DF] bg-white p-4">
               <form onSubmit={handleCheckPincode} className="flex gap-2">
                 <input
                   type="text"
@@ -388,10 +398,10 @@ export function ProductDetailsPage() {
                   <Check size={12} /> {pincodeSuccessMsg}
                 </p>
               )}
-            </div>
+            </div>}
 
             {/* Value Guarantees */}
-            <div className="grid grid-cols-3 gap-2 text-center text-[10px] text-[#365B55] pt-2">
+            {!staging && <div className="grid grid-cols-3 gap-2 text-center text-[10px] text-[#365B55] pt-2">
               <div className="flex flex-col items-center gap-1 rounded-2xl bg-white p-2.5 border border-[#D9E8DF]">
                 <Truck size={16} className="text-[#00545B]" />
                 <span className="font-bold">Free Delivery</span>
@@ -404,13 +414,14 @@ export function ProductDetailsPage() {
                 <ShieldCheck size={16} className="text-[#00545B]" />
                 <span className="font-bold">100% Genuine</span>
               </div>
-            </div>
+            </div>}
 
             {/* Desktop Add to Cart & Buy Now Buttons */}
             <div className="hidden sm:flex items-center gap-3 pt-2">
               <button
                 type="button"
                 onClick={handleAddToCart}
+                disabled={staging && !product.inStock}
                 className={`flex-1 flex items-center justify-center gap-2 rounded-full py-3.5 text-xs font-bold transition-all shadow-xs active:scale-95 ${
                   isAddedAnim
                     ? "bg-[#102F32] text-white"
@@ -430,6 +441,7 @@ export function ProductDetailsPage() {
 
               <button
                 type="button"
+                disabled={staging && !product.inStock}
                 onClick={() => {
                   addToCart(product, selectedSize, 1);
                   navigate("/checkout");
@@ -481,13 +493,13 @@ export function ProductDetailsPage() {
                   <tr className="bg-[#F7FBF8]/60">
                     <td className="px-4 py-3 font-bold text-[#00545B] border-b border-[#D9E8DF]/60">Stock Status</td>
                     <td className="px-4 py-3 text-emerald-700 font-bold border-b border-[#D9E8DF]/60 flex items-center gap-1">
-                      <CheckCircle2 size={13} /> In Stock (Dispatched within 24 Hours)
+                      <CheckCircle2 size={13} /> {product.inStock ? (staging ? "In stock" : "In Stock (Dispatched within 24 Hours)") : "Out of stock"}
                     </td>
                   </tr>
                   <tr className="bg-white">
                     <td className="px-4 py-3 font-bold text-[#00545B]">Payment Options</td>
                     <td className="px-4 py-3 text-[#102F32] font-medium">
-                      Cash on Delivery (COD), UPI, Credit/Debit Cards & Net Banking
+                      {staging ? (product.codAvailable ? "Cash on delivery" : "Unavailable") : "Cash on Delivery (COD), UPI, Credit/Debit Cards & Net Banking"}
                     </td>
                   </tr>
                 </tbody>
@@ -496,7 +508,7 @@ export function ProductDetailsPage() {
           </div>
 
           {/* Seller / Supplier Card (5 cols) */}
-          <div className="lg:col-span-5 space-y-4">
+          {(!staging || product.supplier) && <div className="lg:col-span-5 space-y-4">
             <div className="flex items-center gap-2 mb-4">
               <Store size={18} className="text-[#00545B]" />
               <h2 className="text-base sm:text-lg font-bold text-[#102F32]">
@@ -542,11 +554,11 @@ export function ProductDetailsPage() {
                 {product.supplier?.dispatchRate || "99% orders shipped within 24 hours via express surface."}
               </div>
             </div>
-          </div>
+          </div>}
         </div>
 
         {/* Customer Reviews Section */}
-        <div className="mt-12 border-t border-[#D9E8DF] pt-10">
+        {!staging && <div className="mt-12 border-t border-[#D9E8DF] pt-10">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
               <h2 className="text-lg font-bold text-[#102F32]">
@@ -668,7 +680,7 @@ export function ProductDetailsPage() {
               </div>
             ))}
           </div>
-        </div>
+        </div>}
 
         {/* Similar Styles Grid */}
         {similarProducts.length > 0 && (
@@ -704,6 +716,7 @@ export function ProductDetailsPage() {
           <button
             type="button"
             onClick={handleAddToCart}
+            disabled={staging && !product.inStock}
             className={`flex-1 flex items-center justify-center gap-2 rounded-full py-3 px-6 text-xs font-bold text-white transition-all shadow-md active:scale-95 ${
               isAddedAnim
                 ? "bg-[#102F32]"

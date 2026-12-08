@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { liveStorefrontEnabled } from "../commerce/useCatalogue";
 import { useCart } from "../context/useCart";
 import {
   Trash2,
@@ -76,9 +77,9 @@ export function CartPage() {
               Shopping Bag ({cartCount})
             </h1>
           </div>
-          <div className="hidden sm:flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/60 px-3.5 py-1 text-xs text-emerald-700 font-semibold">
+          {!liveStorefrontEnabled && <div className="hidden sm:flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/60 px-3.5 py-1 text-xs text-emerald-700 font-semibold">
             <Truck size={14} /> 100% Free Nationwide Delivery Applied
-          </div>
+          </div>}
         </div>
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
@@ -183,16 +184,16 @@ export function CartPage() {
                       </div>
                     </div>
 
-                    <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
+                    {!liveStorefrontEnabled && <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
                       <Truck size={12} /> Free Express Delivery
-                    </span>
+                    </span>}
                   </div>
                 </div>
               </div>
             ))}
 
             {/* Shopping Assurance Info */}
-            <div className="rounded-3xl border border-slate-200/80 bg-white p-5 text-xs text-slate-600 shadow-2xs">
+            {!liveStorefrontEnabled && <div className="rounded-3xl border border-slate-200/80 bg-white p-5 text-xs text-slate-600 shadow-2xs">
               <div className="flex items-center gap-3.5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
                   <ShieldCheck size={22} />
@@ -206,7 +207,7 @@ export function CartPage() {
                   </p>
                 </div>
               </div>
-            </div>
+            </div>}
           </div>
 
           {/* RIGHT: Price Breakdown & CTA Card (5 cols) */}
@@ -222,7 +223,7 @@ export function CartPage() {
               )}
 
               {/* Meesho Signature: Reselling Margin Card */}
-              <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs">
+              {!liveStorefrontEnabled && <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
@@ -274,7 +275,7 @@ export function CartPage() {
                     </p>
                   </div>
                 )}
-              </div>
+              </div>}
 
               {/* Price Details Card */}
               <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-7 shadow-xs">
@@ -282,7 +283,8 @@ export function CartPage() {
                   Order Summary
                 </h3>
 
-                <div className="mt-4 space-y-3 text-xs sm:text-sm">
+                {liveStorefrontEnabled ? <p className="mt-4 text-sm">Review current prices, shipping and discounts at checkout.</p>
+                  : <div className="mt-4 space-y-3 text-xs sm:text-sm">
                   <div className="flex justify-between text-slate-600">
                     <span>Subtotal MRP ({cartCount} items)</span>
                     <span>₹{cartOriginalTotal.toLocaleString("en-IN")}</span>
@@ -313,7 +315,7 @@ export function CartPage() {
                       Inclusive of all taxes, duties, and express handling
                     </p>
                   </div>
-                </div>
+                </div>}
 
                 {/* Checkout CTA */}
                 <div className="mt-6">
@@ -328,13 +330,13 @@ export function CartPage() {
               </div>
 
               {/* Trust Badges */}
-              <div className="flex items-center justify-center gap-3 text-[11px] text-slate-400 font-medium">
+              {!liveStorefrontEnabled && <div className="flex items-center justify-center gap-3 text-[11px] text-slate-400 font-medium">
                 <span>256-Bit Encrypted</span>
                 <span>•</span>
                 <span>COD Available</span>
                 <span>•</span>
                 <span>Doorstep Returns</span>
-              </div>
+              </div>}
             </div>
           </div>
         </div>

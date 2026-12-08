@@ -15,6 +15,11 @@ node_modules
 # Build outputs
 dist
 dist-ssr
+playwright-report
+test-results
+.dev.vars
+.dev.vars.*
+.clasp.json
 
 # Environment files & secrets (CRITICAL: prevents leaking API keys/tokens)
 .env

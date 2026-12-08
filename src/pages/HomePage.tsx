@@ -6,8 +6,6 @@ import {
   type MouseEvent,
 } from "react";
 import {
-  mockProducts,
-  CATEGORIES,
   priceRanges,
   ratingOptions,
 } from "../data/mockProducts";
@@ -16,6 +14,7 @@ import { PromoSlider } from "../components/PromoSlider";
 import { CategoryCircleNav } from "../components/CategoryCircleNav";
 import { useCart } from "../context/useCart";
 import type { SortOption, Product } from "../types";
+import { liveStorefrontEnabled, useCatalogue } from "../commerce/useCatalogue";
 import {
   SlidersHorizontal,
   X,
@@ -26,6 +25,7 @@ import {
 } from "lucide-react";
 
 export function HomePage() {
+  const { products, categories, loading, error, data } = useCatalogue();
   const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory } =
     useCart();
 
@@ -86,10 +86,14 @@ export function HomePage() {
 
   // Filter & Sort Logic
   const filteredProducts = useMemo<Product[]>(() => {
-    let list = [...mockProducts];
+    let list = [...products];
 
     // Flash Sale Tab Filter from screenshot
-    if (activeFlashTab === "Newest") {
+    if (liveStorefrontEnabled && activeFlashTab !== "All") {
+      const ranked = activeFlashTab === "Newest" ? data?.newArrivals : data?.bestsellers;
+      const byId = new Map(list.map(product => [product.backendId, product]));
+      list = (ranked ?? []).flatMap(id => byId.get(id) ?? []);
+    } else if (activeFlashTab === "Newest") {
       list.sort((a, b) => b.id - a.id);
     } else if (activeFlashTab === "Popular") {
       list.sort((a, b) => b.reviewsCount - a.reviewsCount);
@@ -118,7 +122,7 @@ export function HomePage() {
 
     // Category Filter
     if (selectedCategory && selectedCategory !== "All") {
-      list = list.filter((p) => p.category === selectedCategory);
+      list = list.filter((p) => p.category === selectedCategory || (liveStorefrontEnabled && p.subcategory === selectedCategory));
     }
 
     // Search Query Filter
@@ -197,6 +201,8 @@ export function HomePage() {
 
     return list;
   }, [
+    products,
+    data,
     selectedCategory,
     searchQuery,
     selectedPriceRange,
@@ -249,15 +255,19 @@ export function HomePage() {
   return (
     <div className="min-h-screen bg-[#F7FBF8] pb-24">
       {/* Top Hero Section: Banner + Spotlight Deals on Desktop */}
-      <section className="mx-auto max-w-7xl px-4 pt-3 sm:px-6">
+      {liveStorefrontEnabled && data?.storefront?.announcementText && data.storefront.announcementActive !== false &&
+        <div className="bg-[#E5F4ED] px-4 py-2 text-center text-sm">{data.storefront.announcementUrl
+          ? <a href={data.storefront.announcementUrl}>{data.storefront.announcementText}</a>
+          : data.storefront.announcementText}</div>}
+      {(!liveStorefrontEnabled || !!data?.storefront?.banners.length) && <section className="mx-auto max-w-7xl px-4 pt-3 sm:px-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* Main Hero Slider (8 cols on desktop, full width on mobile) */}
-          <div className="lg:col-span-8">
+          <div className={liveStorefrontEnabled ? "lg:col-span-12" : "lg:col-span-8"}>
             <PromoSlider />
           </div>
 
           {/* Flash Deals Spotlight (4 cols on desktop - fills blank space with real products!) */}
-          <div className="hidden lg:flex lg:col-span-4 flex-col justify-between rounded-3xl border border-[#D9E8DF] bg-white p-3.5 shadow-2xs">
+          {!liveStorefrontEnabled && <div className="hidden lg:flex lg:col-span-4 flex-col justify-between rounded-3xl border border-[#D9E8DF] bg-white p-3.5 shadow-2xs">
             <div className="flex items-center justify-between pb-1.5 border-b border-[#D9E8DF]">
               <span className="text-xs font-black text-[#102F32] uppercase tracking-wider flex items-center gap-1.5">
                 <Flame size={14} className="text-[#00545B]" /> Flash Deals Spotlight
@@ -269,14 +279,36 @@ export function HomePage() {
 
             {/* 2 Hot Deals Cards displayed right alongside the banner */}
             <div className="grid grid-cols-2 gap-2.5 pt-2 flex-1">
-              {mockProducts.slice(0, 2).map((dealProduct) => (
+              {products.slice(0, 2).map((dealProduct) => (
                 <ProductCard key={`spotlight-${dealProduct.id}`} product={dealProduct} />
               ))}
             </div>
-          </div>
+          </div>}
         </div>
-      </section>
+      </section>}
 
+      {liveStorefrontEnabled && data?.storefront?.sections.map((section, index) => {
+        const ranked = section.productIds.length ? section.productIds
+          : section.type === "new" ? data.newArrivals
+          : section.type === "bestsellers" ? data.bestsellers
+          : data.products.filter(product => section.type === "featured" ? product.featured
+            : section.type === "category" && [product.categoryId, product.subcategoryId].includes(section.categoryId)).map(product => product.id);
+        const sectionProducts = (ranked ?? []).flatMap(id => products.find(product => product.backendId === id) ?? []);
+        if (!sectionProducts.length && !section.heading && !section.description && !section.image) return null;
+        return <section key={index} className="mx-auto max-w-7xl space-y-4 px-4 py-4 sm:px-6">
+          {section.heading && <h2 className="text-lg font-extrabold">{section.heading}</h2>}
+          {section.description && <p>{section.description}</p>}
+          {(section.image || section.mobileImage) && <picture>
+            {section.mobileImage && <source media="(max-width: 639px)" srcSet={section.mobileImage} />}
+            <img className="max-h-64 rounded-3xl object-cover" src={section.image || section.mobileImage} alt={section.heading} loading="lazy" />
+          </picture>}
+          {section.destination && section.buttonLabel && <a className="inline-flex rounded-full bg-[#00545B] px-5 py-2 text-xs font-bold text-white"
+            href={section.destination}>{section.buttonLabel}</a>}
+          {!!sectionProducts.length && <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {sectionProducts.map(product => <ProductCard key={product.id} product={product} />)}
+          </div>}
+        </section>;
+      })}
       {/* Category Circles (swipeable on mobile, hidden on desktop where CategoryBar exists) */}
       <CategoryCircleNav />
 
@@ -288,7 +320,7 @@ export function HomePage() {
             {/* Left: Title + Flash Sale Filter Tabs */}
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <h2 className="text-base sm:text-lg font-black text-[#102F32]">
-                {selectedCategory === "All" ? "Flash Sale" : selectedCategory}
+                {selectedCategory === "All" ? (liveStorefrontEnabled ? "Browse products" : "Flash Sale") : selectedCategory}
               </h2>
               <span className="rounded-full bg-[#E5F4ED] px-2.5 py-0.5 text-[11px] font-bold text-[#00545B]">
                 {filteredProducts.length} items
@@ -296,7 +328,7 @@ export function HomePage() {
 
               {/* Flash Sale Tabs */}
               <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar">
-                {["All", "Newest", "Popular", "Man", "Women"].map((tab) => {
+                {(liveStorefrontEnabled ? ["All", "Newest", "Popular"] : ["All", "Newest", "Popular", "Man", "Women"]).map((tab) => {
                   const isActive = activeFlashTab === tab;
                   return (
                     <button
@@ -319,7 +351,7 @@ export function HomePage() {
             {/* Right: Closing in Countdown + Filter Drawer Button + Sort Select */}
             <div className="flex items-center justify-between sm:justify-end gap-2.5">
               {/* Closing in timer */}
-              <div className="flex items-center gap-1.5 text-xs text-[#58736B]">
+              {!liveStorefrontEnabled && <div className="flex items-center gap-1.5 text-xs text-[#58736B]">
                 <span className="text-[11px] font-medium hidden sm:inline">Closing in:</span>
                 <div className="flex items-center gap-1 font-mono text-[11px] font-bold text-[#00545B]">
                   <span className="rounded-md bg-[#E5F4ED] px-1.5 py-0.5">
@@ -334,7 +366,7 @@ export function HomePage() {
                     {formatUnit(timeLeft.seconds)}
                   </span>
                 </div>
-              </div>
+              </div>}
 
               {/* Filter Drawer Button */}
               <button
@@ -562,7 +594,7 @@ export function HomePage() {
 
         {/* Full-Width Product Grid */}
         <div>
-          {filteredProducts.length === 0 ? (
+          {loading ? <p role="status">Loading the catalogue…</p> : error ? <p role="alert">{error}</p> : filteredProducts.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-3xl border border-slate-200/80 bg-white px-6 py-20 text-center shadow-xs">
               <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
                 <Search size={32} />
@@ -643,7 +675,7 @@ export function HomePage() {
                   Department
                 </h4>
                 <div className="space-y-1">
-                  {CATEGORIES.map((cat) => {
+                  {categories.map((cat) => {
                     const isSelected = selectedCategory === cat;
                     return (
                       <button
@@ -775,14 +807,14 @@ export function HomePage() {
               </div>
 
               {/* Zero Delivery Promise */}
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3.5 text-xs text-emerald-800">
+              {!liveStorefrontEnabled && <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3.5 text-xs text-emerald-800">
                 <p className="font-bold flex items-center gap-1.5 text-emerald-700">
                   <Truck size={14} /> Zero Delivery Fees & Easy Returns
                 </p>
                 <p className="mt-1 text-[11px] text-emerald-600">
                   Free nationwide shipping on every order with 7-day doorstep returns.
                 </p>
-              </div>
+              </div>}
             </div>
 
             {/* Sticky Drawer Footer */}

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { CartProvider } from "./context/CartContext";
 import { Navbar } from "./components/Navbar";
@@ -13,6 +13,21 @@ import { OrdersPage } from "./pages/OrdersPage";
 import { WishlistPage } from "./pages/WishlistPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { MobileBottomNav } from "./components/MobileBottomNav";
+import { StagingCatalogue } from "./commerce/StagingCatalogue";
+import { liveStorefrontEnabled } from "./commerce/useCatalogue";
+import { LiveCheckout, LiveOrderConfirmation } from "./commerce/LiveCheckout";
+
+function GuestAccount() {
+  return <section className="mx-auto max-w-7xl p-6"><h1>Guest checkout</h1>
+    <p>Use the order reference from your confirmation when contacting the store.</p>
+    <a href="/">Continue shopping</a>
+  </section>;
+}
+
+const AdminApp = import.meta.env.VITE_ENABLE_LIVE_ADMIN === "true" ||
+  (import.meta.env.DEV && import.meta.env.VITE_ENABLE_ADMIN_PREVIEW === "true")
+  ? lazy(() => import("./admin/AdminApp"))
+  : null;
 
 // Helper component to scroll page to top on route change
 function ScrollToTop() {
@@ -52,24 +67,32 @@ export function App() {
     };
   }, []);
 
+  if (/^\/admin(?:\/|$)/i.test(window.location.pathname)) {
+    return AdminApp ? (
+      <Suspense fallback={<main role="status">Loading administration…</main>}>
+        <AdminApp />
+      </Suspense>
+    ) : <main><h1>Administration unavailable</h1><a href="/">Return to storefront</a></main>;
+  }
+
   return (
     <CartProvider>
       <BrowserRouter>
         <ScrollToTop />
-        <Layout>
+        <StagingCatalogue><Layout>
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/product/:id" element={<ProductDetailsPage />} />
             <Route path="/cart" element={<CartPage />} />
-            <Route path="/checkout" element={<CheckoutPage />} />
-            <Route path="/order-success" element={<OrderSuccessPage />} />
-            <Route path="/orders" element={<OrdersPage />} />
+            <Route path="/checkout" element={liveStorefrontEnabled ? <LiveCheckout /> : <CheckoutPage />} />
+            <Route path="/order-success" element={liveStorefrontEnabled ? <LiveOrderConfirmation /> : <OrderSuccessPage />} />
+            <Route path="/orders" element={liveStorefrontEnabled ? <GuestAccount /> : <OrdersPage />} />
             <Route path="/wishlist" element={<WishlistPage />} />
-            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/profile" element={liveStorefrontEnabled ? <GuestAccount /> : <ProfilePage />} />
             {/* Fallback route */}
             <Route path="*" element={<HomePage />} />
           </Routes>
-        </Layout>
+        </Layout></StagingCatalogue>
       </BrowserRouter>
     </CartProvider>
   );

@@ -18,6 +18,7 @@ export interface ProductReview {
 }
 
 export interface Product {
+  backendId?: string;
   id: number;
   title: string;
   category: string;

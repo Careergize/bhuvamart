@@ -5,15 +5,37 @@ import {
   RotateCcw,
   BadgeCheck,
 } from "lucide-react";
+import { liveStorefrontEnabled, useCatalogue } from "../commerce/useCatalogue";
 import { useCart } from "../context/useCart";
 
 export function Footer() {
+  const { data, categories } = useCatalogue();
   const { setSelectedCategory } = useCart();
 
   const handleCategoryNav = (cat: string) => {
     setSelectedCategory(cat);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
+  if (liveStorefrontEnabled) return <footer className="border-t border-[#D9E8DF] bg-[#F7FBF8] px-6 py-10 text-sm text-[#365B55]">
+    <div className="mx-auto grid max-w-7xl gap-6 sm:grid-cols-3">
+      <div className="space-y-3">
+        <Link to="/"><img className="w-40" src={data?.settings.logo || "/bhuvamart-logo.png"} alt={data?.settings.name || "BhuvaMart"} /></Link>
+        {data?.storefront?.footer && <p>{data.storefront.footer}</p>}
+        {data?.settings.email && <a className="block" href={`mailto:${data.settings.email}`}>{data.settings.email}</a>}
+        {data?.settings.phone && <a className="block" href={`tel:${data.settings.phone}`}>{data.settings.phone}</a>}
+      </div>
+      <div className="space-y-2">
+        {categories.slice(1).map(category => <Link key={category} className="block" to="/" onClick={() => handleCategoryNav(category)}>{category}</Link>)}
+        {data?.storefront?.social.map(link => <a key={link.url} className="block" href={link.url}>{link.label}</a>)}
+      </div>
+      <div className="space-y-3 whitespace-pre-line">
+        {data?.settings.delivery && <p>{data.settings.delivery}</p>}
+        {data?.settings.returns && <p>{data.settings.returns}</p>}
+        {data?.settings.privacy && <p>{data.settings.privacy}</p>}
+      </div>
+    </div>
+  </footer>;
 
   return (
     <footer className="hidden md:block border-t border-[#D9E8DF] bg-[#F7FBF8] text-[#365B55]">

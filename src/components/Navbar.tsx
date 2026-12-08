@@ -18,6 +18,7 @@ import {
   Bell,
   SlidersHorizontal,
 } from "lucide-react";
+import { liveStorefrontEnabled, useCatalogue } from "../commerce/useCatalogue";
 import { useCart } from "../context/useCart";
 import { LocationModal } from "./LocationModal";
 
@@ -95,9 +96,11 @@ export function Navbar() {
     window.dispatchEvent(new CustomEvent("open-filter-drawer"));
   };
 
+  const { data } = useCatalogue();
+  const logo = data?.settings.logo || "/bhuvamart-logo.png";
   const handleNotificationClick = () => {
     setHasUnreadNotification(false);
-    showToast("Flash Sale: 50% discount live on tailored outerwear!");
+    showToast(liveStorefrontEnabled ? data?.storefront?.announcementText || "No new announcements." : "Flash Sale: 50% discount live on tailored outerwear!");
   };
 
   return (
@@ -115,7 +118,7 @@ export function Navbar() {
             MOBILE HEADER VIEW (< 768px) - MATCHES SCREENSHOT EXACTLY
            ========================================================================= */}
         <div className="block md:hidden pt-3 pb-2.5">
-          <Link to="/" aria-label="Bhuvamart home" className="mb-3 block w-fit"><img src="/bhuvamart-logo.png" alt="Bhuvamart.com" width="2160" height="723" className="h-auto w-40" /></Link>
+          <Link to="/" aria-label="Bhuvamart home" className="mb-3 block w-fit"><img src={logo} alt="Bhuvamart.com" width="2160" height="723" className="h-auto w-40" /></Link>
           {/* Top row: Location + Notification Bell */}
           <div className="flex items-center justify-between pb-2.5">
             <div>
@@ -194,7 +197,7 @@ export function Navbar() {
           {/* Left: Brand + Location Pill */}
           <div className="flex items-center gap-6">
             <Link to="/" className="flex items-center gap-2 group">
-              <img src="/bhuvamart-logo.png" alt="Bhuvamart.com" width="2160" height="723" className="h-auto w-40 shrink-0 object-contain lg:w-48" />
+              <img src={logo} alt="Bhuvamart.com" width="2160" height="723" className="h-auto w-40 shrink-0 object-contain lg:w-48" />
             </Link>
 
             <button

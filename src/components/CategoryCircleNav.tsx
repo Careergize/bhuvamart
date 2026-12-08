@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { useCart } from "../context/useCart";
+import { useCatalogue } from "../commerce/useCatalogue";
+import { Compass } from "lucide-react";
 
 interface CategoryItem {
   id: string;
@@ -9,6 +11,7 @@ interface CategoryItem {
 
 export function CategoryCircleNav() {
   const { selectedCategory, setSelectedCategory, setSearchQuery } = useCart();
+  const { data, navigation, staging } = useCatalogue();
 
   const categories: CategoryItem[] = [
     {
@@ -241,7 +244,9 @@ export function CategoryCircleNav() {
 
       {/* Circle items row */}
       <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto no-scrollbar pb-1">
-        {categories.map((cat) => {
+        {(staging ? navigation.map(({ name }) => ({
+          id: name, name, icon: categories.find(item => item.id === name)?.icon || <Compass size={24} />,
+        })) : categories).map((cat) => {
           const isSelected = selectedCategory === cat.id;
 
           return (
@@ -258,7 +263,10 @@ export function CategoryCircleNav() {
                     : "bg-[#E5F4ED] text-[#00545B] hover:bg-[#DDEEDB] hover:scale-105"
                 }`}
               >
-                {cat.icon}
+                {data?.categories?.find(category => category.name === cat.name && category.image)?.image
+                  ? <img className="h-full w-full rounded-full object-cover" src={data.categories.find(category => category.name === cat.name)?.image}
+                    alt="" loading="lazy" />
+                  : cat.icon}
               </div>
               <span
                 className={`text-xs font-semibold tracking-tight transition ${

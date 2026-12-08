@@ -1,9 +1,10 @@
 import { useNavigate, useLocation } from "react-router-dom";
-import { CATEGORY_NAV_ITEMS } from "../data/mockProducts";
+import { useCatalogue } from "../commerce/useCatalogue";
 import { useCart } from "../context/useCart";
 import { Compass } from "lucide-react";
 
 export function CategoryBar() {
+  const { navigation } = useCatalogue();
   const { selectedCategory, setSelectedCategory, setSearchQuery } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
@@ -50,7 +51,7 @@ export function CategoryBar() {
           </button>
 
           {/* Category Items */}
-          {CATEGORY_NAV_ITEMS.map((cat) => {
+          {navigation.map((cat) => {
             const isSelected = selectedCategory === cat.name;
 
             return (

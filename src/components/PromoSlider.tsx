@@ -1,5 +1,6 @@
 import { useState, useEffect, type MouseEvent } from "react";
 import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
+import { liveStorefrontEnabled, useCatalogue } from "../commerce/useCatalogue";
 import { useCart } from "../context/useCart";
 
 interface PromoSlide {
@@ -9,6 +10,9 @@ interface PromoSlide {
   categoryTarget: string;
   image: string;
   badge?: string;
+  buttonLabel?: string;
+  destination?: string;
+  mobileImage?: string;
 }
 
 const SLIDES: PromoSlide[] = [
@@ -42,27 +46,35 @@ const SLIDES: PromoSlide[] = [
 ];
 
 export function PromoSlider() {
+  const { data } = useCatalogue();
+  const slides: PromoSlide[] = liveStorefrontEnabled
+    ? (data?.storefront?.banners ?? []).map((banner, index) => ({
+        id: index, title: banner.heading, subtitle: banner.description, categoryTarget: "All",
+        image: banner.image, mobileImage: banner.mobileImage, destination: banner.destination, buttonLabel: banner.buttonLabel,
+      }))
+    : SLIDES;
+  const count = slides.length;
   const { setSelectedCategory, setSearchQuery } = useCart();
   const [currentSlide, setCurrentSlide] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
 
   // Auto-advance slider
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || count < 2) return;
     const interval = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % SLIDES.length);
+      setCurrentSlide((prev) => (prev + 1) % count);
     }, 4500);
     return () => clearInterval(interval);
-  }, [isPaused]);
+  }, [count, isPaused]);
 
   const handlePrev = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    setCurrentSlide((prev) => (prev - 1 + SLIDES.length) % SLIDES.length);
+    setCurrentSlide((prev) => (prev - 1 + count) % count);
   };
 
   const handleNext = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    setCurrentSlide((prev) => (prev + 1) % SLIDES.length);
+    setCurrentSlide((prev) => (prev + 1) % count);
   };
 
   const handleSlideClick = (category: string) => {
@@ -74,7 +86,8 @@ export function PromoSlider() {
     catalogEl?.scrollIntoView({ behavior: "smooth" });
   };
 
-  const activeSlide = SLIDES[currentSlide];
+  const activeSlide = slides[currentSlide % count];
+  if (!activeSlide) return null;
 
   return (
     <div
@@ -88,7 +101,7 @@ export function PromoSlider() {
 
       {/* Banner Content Container */}
       <div
-        onClick={() => handleSlideClick(activeSlide.categoryTarget)}
+        onClick={liveStorefrontEnabled ? undefined : () => handleSlideClick(activeSlide.categoryTarget)}
         className="cursor-pointer relative flex h-[160px] sm:h-[185px] md:h-[210px] w-full items-center justify-between px-5 sm:px-10"
       >
         {/* Left Text & CTA */}
@@ -101,7 +114,9 @@ export function PromoSlider() {
             {activeSlide.subtitle}
           </p>
 
-          <div className="pt-1">
+          {liveStorefrontEnabled ? activeSlide.destination && activeSlide.buttonLabel &&
+            <a href={activeSlide.destination} className="inline-flex rounded-full bg-[#00545B] px-5 py-2 text-xs font-bold text-white">{activeSlide.buttonLabel}</a>
+          : <div className="pt-1">
             <button
               type="button"
               className="inline-flex items-center gap-1.5 rounded-full bg-[#00545B] px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#003E45] transition-all active:scale-95"
@@ -109,23 +124,26 @@ export function PromoSlider() {
               <span>Shop Now</span>
               <ArrowRight size={12} />
             </button>
-          </div>
+          </div>}
         </div>
 
         {/* Right Fashion Model Image */}
         <div className="relative h-full w-2/5 min-w-[140px] max-w-[280px] sm:max-w-[340px] overflow-hidden">
+          <picture>
+            {activeSlide.mobileImage && <source media="(max-width: 639px)" srcSet={activeSlide.mobileImage} />}
           <img
-            src={activeSlide.image}
+            src={activeSlide.image || undefined}
             alt={activeSlide.title}
             className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105"
           />
+          </picture>
           {/* Soft fade into beige background on left */}
           <div className="pointer-events-none absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-[#E9F5DD] to-transparent" />
         </div>
       </div>
 
       {/* Previous & Next Control Arrows (visible on hover) */}
-      <button
+      {count > 1 && <><button
         onClick={handlePrev}
         className="absolute left-3 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-white/70 text-[#102F32] backdrop-blur-xs transition hover:bg-white opacity-0 group-hover:opacity-100 z-20 shadow-xs"
         aria-label="Previous slide"
@@ -142,7 +160,7 @@ export function PromoSlider() {
 
       {/* Slide Indicator Dots matching screenshot */}
       <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-20">
-        {SLIDES.map((s, idx) => (
+        {slides.map((s, idx) => (
           <button
             key={s.id}
             onClick={(e: MouseEvent<HTMLButtonElement>) => {
@@ -157,7 +175,7 @@ export function PromoSlider() {
             }`}
           />
         ))}
-      </div>
+      </div></>}
     </div>
   );
 }

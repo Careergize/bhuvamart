@@ -1,0 +1,4 @@
+/admin
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+/admin/*
+  Cross-Origin-Opener-Policy: same-origin-allow-popups

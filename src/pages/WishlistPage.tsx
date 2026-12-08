@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { liveStorefrontEnabled, useCatalogue } from "../commerce/useCatalogue";
 import { useCart } from "../context/useCart";
 import {
   Heart,
@@ -14,7 +15,9 @@ import {
 import type { Product } from "../types";
 
 export function WishlistPage() {
-  const { wishlist, removeFromWishlist, addToCart, cartCount } = useCart();
+  const { wishlist: saved, removeFromWishlist, addToCart, cartCount } = useCart();
+  const { products } = useCatalogue();
+  const wishlist = liveStorefrontEnabled ? products.filter(product => saved.some(item => item.id === product.id)) : saved;
   const navigate = useNavigate();
   const [selectedSizes, setSelectedSizes] = useState<Record<number, string>>({});
   const [addedItemIds, setAddedItemIds] = useState<Record<number, boolean>>({});
@@ -24,6 +27,7 @@ export function WishlistPage() {
   };
 
   const handleMoveToCart = (product: Product) => {
+    if (liveStorefrontEnabled && !product.inStock) return;
     const size =
       selectedSizes[product.id] ||
       (product.sizes && product.sizes[0]) ||
@@ -152,7 +156,7 @@ export function WishlistPage() {
                   {/* Card Content */}
                   <div className="p-3.5">
                     {/* Rating & Delivery */}
-                    <div className="flex items-center gap-1.5 text-xs">
+                    {!liveStorefrontEnabled && <div className="flex items-center gap-1.5 text-xs">
                       <div className="flex items-center gap-1 font-semibold text-slate-800">
                         <Star size={12} className="fill-amber-400 text-amber-400" />
                         <span>{product.rating}</span>
@@ -164,7 +168,7 @@ export function WishlistPage() {
                       <span className="text-[11px] font-medium text-emerald-600 flex items-center gap-0.5">
                         <Truck size={11} /> Free Delivery
                       </span>
-                    </div>
+                    </div>}
 
                     {/* Title */}
                     <Link to={`/product/${product.id}`}>
