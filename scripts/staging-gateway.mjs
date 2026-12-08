@@ -107,7 +107,8 @@ export function createStagingGateway(config, { backend = callBackend, now = Date
     const operation = await readAdminOperation(request);
     if (!operation) return failure("INVALID", "Invalid admin operation.", 422);
     const { action, input } = operation;
-    if (["login", "loginAttempt", "loginDenied", "passwordLogin", "passwordLookup", "passwordSession", "setUserPassword",
+    if (["login", "loginAttempt", "loginDenied", "passwordLogin", "passwordLookup", "passwordSession", "passwordForSession",
+      "setUserPassword", "changePassword", "issuePasswordReset", "resetPassword",
       "recordCodPayment", "updateOrderStatus", "updateTrackingDetails"].includes(action) ||
         (action === "updateSettings" && !safeSettings(input.settings))) {
       return failure("FORBIDDEN", "This operation is disabled in local staging.", 403);

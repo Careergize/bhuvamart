@@ -43,27 +43,16 @@ test("live build ships no demo fixture or runtime secret and requires a valid se
   }
   await page.addInitScript(() => sessionStorage.setItem("bhuvamart-admin-demo", "1"));
   let signedIn = false;
-  await page.route("https://accounts.google.com/gsi/client", route => route.fulfill({
-    contentType: "application/javascript",
-    body: `window.google = { accounts: { id: {
-      initialize(options) { this.options = options; },
-      renderButton(element) {
-        const button = document.createElement("button");
-        button.textContent = "Sign in with Google";
-        button.onclick = () => this.options.callback({ credential: "browser-fixture-credential" });
-        element.append(button);
-      }
-    } } };`,
-  }));
   await page.route("**/api/admin", async route => {
     const { action, input } = route.request().postDataJSON();
     switch (action) {
-      case "loginChallenge":
-        return route.fulfill({ json: { success: true, data: { clientId: "fixture.apps.googleusercontent.com", nonce: "fixture" } } });
-      case "login":
-        expect(input).toEqual({ credential: "browser-fixture-credential" });
+      case "passwordLogin":
+        expect(input).toEqual({ email: owner.email, password: "browser-fixture-password" });
         signedIn = true;
         return route.fulfill({ json: { success: true, data: owner } });
+      case "resetPassword":
+        expect(input).toEqual({ email: owner.email, password: "changed-browser-fixture", resetCode: "a".repeat(64) });
+        return route.fulfill({ json: { success: true, data: null } });
       case "logout":
         signedIn = false;
         return route.fulfill({ json: { success: true, data: null } });
@@ -78,13 +67,24 @@ test("live build ships no demo fixture or runtime secret and requires a valid se
   });
   await page.goto(live + "/admin/orders");
   await expect(page).toHaveURL(/\/admin\/login$/);
-  await page.getByRole("button", { name: "Sign in with Google" }).click();
+  await page.getByLabel("Email", { exact: true }).fill(owner.email);
+  await page.getByLabel("Password", { exact: true }).fill("browser-fixture-password");
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Hide password" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("complementary").getByText(owner.email)).toBeVisible();
   await page.goto(live + "/admin/categories");
   await expect(page.getByRole("heading", { name: "Categories", exact: true, level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/admin\/login$/);
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("browser-fixture-credential");
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await page.getByLabel("Email", { exact: true }).fill(owner.email);
+  await page.getByLabel("Reset code").fill("a".repeat(64));
+  await page.getByLabel("New password").fill("changed-browser-fixture");
+  await page.getByRole("button", { name: "Reset password", exact: true }).click();
+  await expect(page.getByText("Password reset. Sign in with your new password.")).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("browser-fixture-password");
 });
 
 test("staff navigation, direct route guard and session expiry", async ({ page }) => {

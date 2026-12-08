@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
-import { handleAdminRequest, onRequest as adminGateway, verifyGoogleIdentity } from "../../functions/api/admin.js";
+import { handleAdminRequest, onRequest as adminGateway } from "../../functions/api/admin.js";
 import { onRequest as commerceGateway } from "../../functions/api/commerce.js";
 
 
@@ -143,14 +143,22 @@ function harness() {
   function api(action, input = {}, sessionHash, clientKey = "a".repeat(64)) {
     return runtime.doPost(sign("admin:" + action, input, { sessionHash, nonce: randomUUID(), clientKey }));
   }
-  function login(email = actor, subject = email, extra = {}) {
+  function login(email = actor, staleRevision = false) {
     const sessionHash = randomBytes(32).toString("hex");
-    return { sessionHash, result: api("login", { email, subject: subject.replace(/[^\w-]/g, ""), tokenHash: sessionHash,
-      nonceHash: randomBytes(32).toString("hex"), ...extra }) };
+    const row = db.Users.find(entry => entry[1] === email);
+    if (row && !row[9]) row[9] = fixtureVerifier;
+    return { sessionHash, result: api("passwordSession", {
+      email, id: row?.[0], revision: staleRevision ? 0 : row?.[5], tokenHash: sessionHash,
+    }) };
   }
   return { runtime, db, props, headers, triggers, clearCache: () => content.clear(), initialize, api, login, timezone: () => timezone, admin, shop, sign,
     fail: mode => { failure = mode; }, mailFailure: () => { mailFailure = true; recipientQuota = 1; } };
 }
+
+const fixturePassword = "isolated-test-owner-password";
+const fixtureSalt = Buffer.alloc(16, 1);
+const fixtureVerifier = ["pbkdf2-sha256", 600000, fixtureSalt.toString("hex"),
+  pbkdf2Sync(fixturePassword, fixtureSalt, 600000, 32, "sha256").toString("hex")].join(String.fromCharCode(36));
 
 const key = () => ({ key: randomUUID() });
 function orderInput(backend, id, couponCode) {
@@ -258,28 +266,16 @@ test("uncommitted uncertainty blocks competing stock changes and signed admin ca
   assert.throws(() => backend.admin("createProduct", { ...key(), product }), { publicCode: "RETRY" });
 });
 
-test("gateway verifies Google JWT, binds browser nonce and uses a hashed cookie with the signed backend", async t => {
+test("gateway authenticates email passwords and signs admin traffic with hashed sessions", async t => {
   const backend = harness();
   backend.initialize();
-  const signing = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048,
-    publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
-  const signingKey = { ...await crypto.subtle.exportKey("jwk", signing.publicKey), kid: "test" };
+  backend.db.Users[0][9] = fixtureVerifier;
   const origin = "https://store.example.invalid";
-  const clientId = "fixture.apps.googleusercontent.com";
-  const env = { BHUVAMART_ENABLE_ADMIN: "true", BHUVAMART_ADMIN_ORIGIN: origin, BHUVAMART_GOOGLE_CLIENT_ID: clientId,
+  const env = { BHUVAMART_ENABLE_ADMIN: "true", BHUVAMART_ADMIN_ORIGIN: origin,
     BHUVAMART_APPS_SCRIPT_URL: "https://script.google.com/macros/s/test/exec", BHUVAMART_PROXY_SECRET: backend.props.getProperty("API_SHARED_SECRET") };
-  const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const jwt = async (nonce, overrides = {}) => {
-    const message = encode({ alg: "RS256", kid: "test" }) + "." + encode({
-      sub: "identity", nonce, email: actor, email_verified: true, aud: clientId, iss: "https://accounts.google.com",
-      iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 300, ...overrides,
-    });
-    return message + "." + Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", signing.privateKey, Buffer.from(message))).toString("base64url");
-  };
   let downstream, networkFailure = false;
   const forwarded = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
-    if (url === "https://www.googleapis.com/oauth2/v3/certs") return Response.json({ keys: [signingKey] });
     if (url.startsWith("https://script.google.com/")) {
       if (networkFailure) throw new Error("Simulated network failure");
       forwarded.push(JSON.parse(JSON.parse(options.body).payload));
@@ -297,24 +293,11 @@ test("gateway verifies Google JWT, binds browser nonce and uses a hashed cookie 
   const send = (cookie, action, input, from) => adminGateway({ request: request(cookie, action, input, from), env });
   assert.equal((await send("", "adminSession", { role: "OWNER" })).status, 401);
   assert.equal(forwarded.length, 0);
-  const challenge = await send("", "loginChallenge");
-  const challengeCookie = challenge.headers.getSetCookie()[0].split(";")[0];
-  const { data: { nonce } } = await challenge.json();
-  const verify = credential => verifyGoogleIdentity(credential, clientId, nonce, Date.now(), async () => [signingKey]);
-  assert.equal(await verify(await jwt(nonce, { aud: "wrong" })), null);
-  assert.equal(await verify(await jwt(nonce, { exp: 1 })), null);
-  assert.equal(await verify(await jwt(nonce, { email_verified: false })), null);
-  assert.equal(await verify(await jwt(nonce, { email: "external@example.invalid" })), null);
-  const valid = await jwt(nonce);
-  const parts = valid.split(".");
-  assert.equal(await verify(parts.slice(0, 2).join(".") + "." + (parts[2][0] === "a" ? "b" : "a") + parts[2].slice(1)), null);
-  assert.equal((await send("", "login", { credential: valid })).status, 401);
-  const invalid = await send(challengeCookie, "login", { credential: await jwt("another-nonce") });
+  const invalid = await send("", "passwordLogin", { email: actor, password: "incorrect" });
+  const unknown = await send("", "passwordLogin", { email: "unknown@example.com", password: "incorrect" });
   assert.equal(invalid.status, 401);
-  const unknown = await send(challengeCookie, "login", { credential: await jwt(nonce, { email: "unknown@gmail.com" }) });
-  assert.equal(unknown.status, 401);
   assert.deepEqual((await invalid.json()).error, (await unknown.json()).error);
-  const login = await send(challengeCookie, "login", { credential: valid, role: "STAFF" });
+  const login = await send("", "passwordLogin", { email: actor.toUpperCase(), password: fixturePassword, role: "STAFF" });
   assert.equal(login.status, 200);
   assert.equal((await login.json()).data.role, "OWNER");
   const header = login.headers.getSetCookie()[0];
@@ -323,12 +306,7 @@ test("gateway verifies Google JWT, binds browser nonce and uses a hashed cookie 
   const token = cookie.split("=")[1];
   assert.equal(backend.db.Sessions[0][0], createHash("sha256").update(token).digest("hex"));
   assert.equal(JSON.stringify(forwarded).includes(token), false);
-  assert.equal(JSON.stringify(forwarded).includes(valid), false);
-  assert.equal((await send(challengeCookie, "login", { credential: valid })).status, 401);
-  assert.equal((await send(challengeCookie, "login", { credential: "invalid" })).status, 401);
-  const throttled = await send(challengeCookie, "login", { credential: "invalid" });
-  assert.equal(throttled.status, 429);
-  assert.equal(throttled.headers.get("Retry-After"), "60");
+  assert.equal(JSON.stringify(forwarded).includes(fixturePassword), false);
   const raw = (action, input, from) => send(cookie, action, input, from);
   const run = async (action, input = {}, status = 200) => {
     const response = await raw(action, input);
@@ -576,12 +554,12 @@ test("authentication migration preserves existing commerce data and initializes 
   const created = backend.admin("createProduct", { ...key(), product });
   const initialTabs = backend.props.getProperty("TAB_IDS");
   backend.headers.set("Users", [...backend.headers.get("Users"), "legacy_note"]);
-  backend.db.Users[0][10] = "Preserve this data";
+  backend.db.Users[0][12] = "Preserve this data";
   backend.runtime.migrateAdminAuthSchema();
   backend.runtime.setupDatabase();
   assert.equal(backend.props.getProperty("TAB_IDS"), initialTabs);
-  assert.equal(backend.headers.get("Users")[10], "legacy_note");
-  assert.equal(backend.db.Users[0][10], "Preserve this data");
+  assert.equal(backend.headers.get("Users")[12], "legacy_note");
+  assert.equal(backend.db.Users[0][12], "Preserve this data");
   assert.equal(backend.db.Products[0][0], created.id);
   assert.equal(backend.db.AuditLogs.length, 1);
   assert.equal(backend.props.getProperty("FIRST_OWNER_EMAIL"), null);
@@ -646,7 +624,7 @@ test("concurrent sessions, independent logout, expiry and account changes revoke
   const session1 = backend.login(email);
   const session2 = backend.login(email);
   assert.equal(session1.result.success && session2.result.success, true);
-  assert.deepEqual(backend.login(email, "different-subject").result.error, unknown);
+  assert.deepEqual(backend.login(email, true).result.error, unknown);
   assert.equal(backend.api("updateUser", { ...active, role: "ADMIN" }, otherOwnerSession).success, true);
   for (const { sessionHash } of [session1, session2]) assert.equal(backend.api("adminSession", {}, sessionHash).error.code, "UNAUTHORIZED");
   const renewed = backend.login(email);
@@ -677,6 +655,34 @@ test("login throttling survives cache eviction and is scoped to fixed client and
   assert.equal(backend.api("loginAttempt").success, true);
 });
 
+test("account lockout applies across clients without blocking unrelated accounts", () => {
+  const backend = harness();
+  backend.initialize();
+  const account = { accountKey: "a".repeat(16) };
+  const attempt = (input, i) => backend.api("loginAttempt", input, undefined, i.toString(16).padStart(64, "0"));
+  for (let i = 0; i < 8; i++) assert.equal(attempt(account, i).success, true);
+  assert.equal(attempt(account, 8).error.code, "RATE_LIMIT");
+  assert.equal(attempt({ accountKey: "b".repeat(16) }, 8).success, true);
+  const stored = JSON.parse(backend.props.getProperty("AUTH_ACCOUNT_RATE"));
+  backend.props.setProperty("AUTH_ACCOUNT_RATE", JSON.stringify({ ...stored, window: stored.window - 1 }));
+  assert.equal(attempt(account, 8).success, true);
+});
+
+test("schema upgrade appends reset headers and revokes obsolete OAuth sessions", () => {
+  const backend = harness();
+  backend.initialize();
+  const { sessionHash } = backend.login();
+  backend.db.Sessions[0][6] = "google";
+  backend.headers.set("Users", backend.headers.get("Users").slice(0, 10));
+  backend.props.setProperty("AUTH_SCHEMA_VERSION", "1");
+  backend.runtime.migrateAdminAuthSchema();
+  backend.runtime.migrateAdminAuthSchema();
+  assert.equal(backend.props.getProperty("AUTH_SCHEMA_VERSION"), "2");
+  assert.deepEqual(Array.from(backend.headers.get("Users").slice(10)), ["reset_token_hash", "reset_expires_at"]);
+  assert.ok(backend.db.Sessions[0][4]);
+  assert.equal(backend.api("adminSession", {}, sessionHash).error.code, "UNAUTHORIZED");
+});
+
 test("local sessions require explicit isolated test mode and stop working when disabled", () => {
   const backend = harness();
   backend.initialize();
@@ -705,7 +711,7 @@ test("a lost role-change response fails closed until the committed change is rec
   assert.equal(backend.api("adminSession", {}, staff).error.code, "UNAUTHORIZED");
 });
 
-test("hosted password login uses a Users-sheet verifier and revokes sessions on reset", async () => {
+test("native reset codes are owner-issued, one-time and revoke old sessions", async () => {
   const store = harness();
   store.initialize();
   const owner = store.login();
@@ -717,31 +723,40 @@ test("hosted password login uses a Users-sheet verifier and revokes sessions on 
     return store.api(action.slice("admin:".length), input, hash);
   };
   const post = (action, input = {}, cookie = "") => handleAdminRequest({
-    env, passwordOnly: true,
+    env,
     request: new Request(origin + "/api/admin", {
       method: "POST", headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
       body: JSON.stringify({ action, input }),
     }),
   }, { backend });
   const { id, revision } = owner.result.data;
-  const password = "browser-test-password";
+  const password = "replacement-test-password";
   const ownerCookie = "__Host-bhuvamart-admin=" + "e".repeat(64);
-  const ownerTokenHash = createHash("sha256").update("e".repeat(64)).digest("hex");
-  store.db.Sessions[0][0] = ownerTokenHash;
+  store.db.Sessions[0][0] = createHash("sha256").update("e".repeat(64)).digest("hex");
   assert.equal((await post("loginChallenge")).status, 404);
-  assert.equal((await post("passwordLookup", { username: "owner" }, ownerCookie)).status, 404);
-  const configured = await post("setUserPassword", { id, revision, username: "owner", password }, ownerCookie);
-  assert.equal(configured.status, 200);
-  assert.match(store.db.Users[0][9], /^pbkdf2-sha256\$600000\$/);
-  assert.equal(JSON.stringify(await configured.json()).includes(store.db.Users[0][9]), false);
-  assert.equal((await post("passwordLogin", { username: "owner", password: "incorrect" })).status, 401);
-  const result = await post("passwordLogin", { username: "OWNER", password });
-  assert.equal(result.status, 200);
-  const cookie = result.headers.getSetCookie()[0].split(";")[0];
-  assert.equal((await post("adminSession", {}, cookie)).status, 200);
-  assert.equal(JSON.stringify(sent).includes(password), false);
-  assert.equal((await post("setUserPassword", { id, revision: revision + 1, username: "owner", password: "replacement-password" }, cookie)).status, 200);
+  assert.equal((await post("passwordLookup", { email: actor }, ownerCookie)).status, 404);
+  assert.equal((await post("passwordForSession", {}, ownerCookie)).status, 404);
+  assert.equal((await post("issuePasswordReset", { id, revision })).status, 401);
+  const issued = await post("issuePasswordReset", { id, revision }, ownerCookie);
+  assert.equal(issued.status, 200);
+  const { resetCode } = (await issued.json()).data;
+  assert.equal(store.db.Users[0][10], createHash("sha256").update(resetCode).digest("hex"));
+  const payload = { email: actor, resetCode, password };
+  const expires = store.db.Users[0][11];
+  store.db.Users[0][11] = "2020-01-01T00:00:00.000Z";
+  assert.equal((await post("resetPassword", payload)).status, 401);
+  store.db.Users[0][11] = expires;
+  assert.equal((await post("resetPassword", payload)).status, 200);
+  assert.equal((await post("resetPassword", payload)).status, 401);
+  assert.equal((await post("adminSession", {}, ownerCookie)).status, 401);
+  const login = await post("passwordLogin", { email: actor, password });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.getSetCookie()[0].split(";")[0];
+  assert.equal((await post("changePassword", { currentPassword: "wrong", password: "new-password-for-test" }, cookie)).status, 422);
+  assert.equal((await post("changePassword", { currentPassword: password, password: "new-password-for-test" }, cookie)).status, 200);
   assert.equal((await post("adminSession", {}, cookie)).status, 401);
+  assert.equal(JSON.stringify(sent).includes(password), false);
+  assert.equal(JSON.stringify(sent).includes(resetCode), false);
 });
 
 test("admin login recognizes existing auth tabs when registration properties are missing", () => {

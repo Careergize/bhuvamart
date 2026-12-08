@@ -11,7 +11,11 @@ function RoleSelect({ role, change }: { role: AdminRole; change: (role: AdminRol
   </select>;
 }
 
-function UserRow({ user, refresh }: { user: AdminProfile; refresh: () => void }) {
+interface IssuedReset { email: string; resetCode: string; expiresAt: string }
+
+function UserRow({ user, refresh, showReset }: {
+  user: AdminProfile; refresh: () => void; showReset: (reset: IssuedReset) => void;
+}) {
   const [role, setRole] = useState(user.role);
   const [active, setActive] = useState(user.active);
   const [pending, setPending] = useState(false);
@@ -28,29 +32,15 @@ function UserRow({ user, refresh }: { user: AdminProfile; refresh: () => void })
     toast("Account updated");
     refresh();
   }}>Save</button><ErrorText message={error}/>
-    {!isLocalStaging && <details className="ad-stack">
-      <summary>{user.username ? "Change sign-in credentials" : "Set sign-in credentials"}</summary>
-      <form className="ad-stack" method="post" onSubmit={async event => {
-        event.preventDefault();
-        if (pending) return;
-        const form = event.currentTarget;
-        const fields = new FormData(form);
-        setError("");
-        setPending(true);
-        const result = await adminRequest("setUserPassword", {
-          id: user.id, revision: user.revision, username: fields.get("username"), password: fields.get("password"),
-        });
-        setPending(false);
-        if (!result.ok) { setError(result.error.message); return; }
-        form.reset();
-        toast("Sign-in credentials saved");
-        refresh();
-      }}>
-        <Field label="Username"><input name="username" autoComplete="off" defaultValue={user.username} required minLength={3} maxLength={64}/></Field>
-        <Field label="New password"><input name="password" autoComplete="new-password" type="password" required minLength={15} maxLength={128}/></Field>
-        <button type="submit" disabled={pending}>Save credentials</button>
-      </form>
-    </details>}
+    {!isLocalStaging && <button type="button" disabled={pending || !user.active} onClick={async () => {
+      setError("");
+      setPending(true);
+      const result = await adminRequest<Omit<IssuedReset, "email">>("issuePasswordReset", { id: user.id, revision: user.revision });
+      setPending(false);
+      if (!result.ok) { setError(result.error.message); return; }
+      showReset({ ...result.data, email: user.email });
+      refresh();
+    }}>Issue reset code</button>}
   </td></tr>;
 }
 
@@ -59,9 +49,17 @@ export function UserManagement() {
   const [active, setActive] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [reset, showReset] = useState<IssuedReset | null>(null);
   const state = useLoad(() => adminRequest<AdminProfile[]>("listUsers"), "users");
   const toast = useToast();
   return <><Heading title="User management"/>
+    {reset && <Panel title="One-time reset code">
+      <div className="ad-form">
+        <p>Share this privately with {reset.email}. It expires at {new Date(reset.expiresAt).toLocaleTimeString()}.</p>
+        <Field label="Reset code"><input readOnly value={reset.resetCode} onFocus={event => event.currentTarget.select()}/></Field>
+        <button type="button" onClick={() => showReset(null)}>Hide reset code</button>
+      </div>
+    </Panel>}
     <Panel title="Provision an admin account">
       <form className="ad-form" onSubmit={async event => {
         event.preventDefault();
@@ -85,7 +83,7 @@ export function UserManagement() {
     </Panel>
     <Panel title="Accounts"><Load state={state}>{users =>
       <Table headings={["Email", "Role", "Access", "Actions"]} empty={!users.length}>{users.map(user =>
-        <UserRow key={user.id + ":" + user.revision} user={user} refresh={state.refresh}/>
+        <UserRow key={user.id + ":" + user.revision} user={user} refresh={state.refresh} showReset={showReset}/>
       )}</Table>
     }</Load></Panel>
   </>;

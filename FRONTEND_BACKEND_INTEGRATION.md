@@ -17,12 +17,11 @@ Use the supplied [Apps Script web app](https://script.google.com/macros/s/AKfycb
 | Server runtime | `BHUVAMART_ADMIN_APPS_SCRIPT_URL` | Optional admin URL override. The admin route defaults to the [new admin Apps Script deployment](https://script.google.com/macros/s/AKfycbx6FWhuh0Jy_tjVWfHLv_ygnjOMw5ki645r8T_RTPBNDNqWZ2-10RlW1ZRYeSbCWyrjHw/exec). |
 | Server runtime, Secret | `BHUVAMART_ADMIN_PROXY_SECRET` | Exact `API_SHARED_SECRET` from the Apps Script project serving the admin URL, at least 32 characters |
 | Server runtime | `BHUVAMART_ADMIN_ORIGIN` | Production `https://bhuvamart.com`. Preview uses the exact verification branch origin, without a path or trailing slash. |
-| Server runtime | `BHUVAMART_GOOGLE_CLIENT_ID` | Existing Google Web OAuth client ID ending in `.apps.googleusercontent.com` |
 | Build | `VITE_ENABLE_LIVE_ADMIN` | `true` to include the hosted dashboard |
 | Server runtime | `BHUVAMART_ENABLE_ADMIN`, `BHUVAMART_ENABLE_COMMERCE` | `true` for each |
 | Server runtime | `BHUVAMART_ENABLE_ORDER_SUBMISSION` | `false` throughout verification |
 
-Configure each signing secret in the matching Vercel environment. The browser posts to same-origin `/api/admin`, which signs and forwards the request. The admin gateway accepts one exact origin per environment. Add the production origin and the exact verification origin to the existing Google Web client's Authorized JavaScript origins. The Google client ID belongs in Vercel and the browser receives it with the challenge. Each Google account must have an active role in the admin workbook's `Users` tab. [Google Identity setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+Configure each signing secret in the matching Vercel environment. The browser posts to same-origin `/api/admin`, which signs and forwards the request. The admin gateway accepts one exact origin per environment. Each admin signs in with the email from an active `Users` row and its configured password. [Native authentication and migration](./ADMIN_AUTHENTICATION.md)
 
 
 Commit the root Vercel config, both `api/` entry points, the shared gateway changes under `functions/api/`, and this guide. Push a verification branch to the connected repository for a Preview deployment or merge into the project's Production Branch after verification. For an env-only change, open **Deployments → target deployment → ⋯ → Redeploy**, select the intended environment if prompted, and confirm. Select a deployment from the updated commit so redeploying picks up both the application changes and current environment values.
@@ -32,15 +31,15 @@ Commit the root Vercel config, both `api/` entry points, the shared gateway chan
 1. Open the stable alias while signed into Vercel if Deployment Protection is enabled. Reload storefront and admin deep links directly. The app and its JS/CSS should load. Unauthenticated admin routes should show the sign-in page.
 2. Open `/api/commerce?action=health` on that origin. Expect HTTP 200 and `data.healthy: true`. This is a signed check of the workbook Settings tab. The direct Apps Script GET health probe only shows transport reachability.
 3. Open `/api/commerce?action=catalogue`. Expect published products, categories, storefront content and settings, with `data.orderSubmissionEnabled: false`. Compare visible products, category navigation, banners and business information on the storefront with the returned data.
-4. An unauthenticated `adminSession` request should return HTTP 401. The `loginChallenge` action should return HTTP 200, a client ID and nonce, and a Secure HttpOnly challenge cookie. Use the existing Google administrator to verify dashboard metrics and role-scoped data access.
+4. An unauthenticated `adminSession` request should return HTTP 401. Sign in with a provisioned test email and password and verify dashboard metrics and role-scoped data access. Verify changes and resets only on approved test accounts.
 
 ### Production cutover
 
 1. Deploy the verification branch to the existing project. Scope its origin and credentials to Preview. Use Vercel's authorized preview access and perform the read-only checks above against real data. Compare counts and sample published records with the intended workbook. Keep order submission disabled.
 2. Save the current registrar DNS records, Vercel domain assignments and Shopify domain configuration for rollback. Confirm the Production Branch and configure Production environment values before merging. Keep the existing Shopify configuration available.
-3. After preview acceptance, merge into the configured Production Branch. Use a staged Production deployment with automatic domain assignment disabled when available. Verify that build's commit, storefront, static SEO files and real commerce health. Full production OAuth verification needs the exact apex origin and a valid TLS binding.
+3. After preview acceptance, merge into the configured Production Branch. Use a staged Production deployment with automatic domain assignment disabled when available. Verify that build's commit, storefront, static SEO files and real commerce health. Production login needs the exact serving origin and a valid TLS binding.
 4. In the existing Vercel project's **Settings → Domains**, confirm the DNS records Vercel displays for this project. The intended final state is `bhuvamart.com` serving the production build and `www.bhuvamart.com` redirecting to the apex. If both names already point to this Vercel project, change the domain assignments there after approval. If Vercel reports incorrect DNS, update only the apex and www records it specifies at the DNS provider after approval. Preserve mail and verification records.
-5. Verify the apex HTTPS certificate, homepage, direct product URLs, canonical and social metadata, robots.txt, sitemap.xml, signed commerce health and real catalogue. Verify Google login and role-appropriate dashboard reads at `https://bhuvamart.com/admin/login`. Keep the prior Vercel build and DNS record values available for rollback. Leave order submission disabled until checkout, inventory and order persistence are verified in an approved test.
+5. Verify the apex HTTPS certificate, homepage, direct product URLs, canonical and social metadata, robots.txt, sitemap.xml, signed commerce health and real catalogue. Verify email/password login and role-appropriate dashboard reads at `https://bhuvamart.com/admin/login`. Keep the prior Vercel build and DNS record values available for rollback. Leave order submission disabled until checkout, inventory and order persistence are verified in an approved test.
 
 ## API integration matrix
 
@@ -74,12 +73,12 @@ Admin screens refresh their records after successful writes. The storefront refe
 
 The public Apps Script health action returned HTTP 200 and `reachable: true` on 8 December 2026. That action confirms transport only. It does not read Google Sheets. The matching shared secret for this deployment was unavailable for signed reads. The public probe did not modify records.
 
-The production build passed and a search of its JavaScript found none of the known storefront fixture markers. Lint completed with existing warnings. Twenty Apps Script and gateway tests, three staging gateway tests and seventeen Chrome browser checks passed. Node suites use a simulated workbook and mocked identity or upstream responses. The production browser checkout, retry and outage checks intercept gateway requests. These tests do not establish the live Google identity, database or hosting configuration.
+The production build passed and the client JavaScript scan found no known storefront fixture markers, private authentication values or OAuth login code. Lint completed with existing warnings. The backend and gateway suites use a simulated workbook. The browser checks intercept gateway requests for admin sign-in and checkout. Live native sign-in and reset against the approved isolated workbook remain a release gate.
 
 ## Production readiness checklist
 
 - [x] Verify that the supplied Google deployment responds to public health.
-- [ ] Configure the matching runtime secret, OAuth client, exact hosted origin and Apps Script runtime properties.
+- [ ] Configure the matching runtime secrets, exact hosted origin and Apps Script runtime properties.
 - [ ] Run a signed health check and signed catalogue reads. Check unauthorized admin requests and password sessions for the applicable roles.
 - [ ] Confirm isolation and obtain explicit approval before running live record mutations. Verify create, publish, reprice and archive for a synthetic product and category, and publish and disable a synthetic banner. Verify the Sheet and storefront reads after each change.
 - [ ] On the approved isolated deployment, verify quote, duplicate submission, committed order, dashboard visibility, stock decrement and fulfilment status. Keep production order acceptance closed through this validation.

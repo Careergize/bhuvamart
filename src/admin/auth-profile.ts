@@ -8,7 +8,6 @@ export interface AdminProfile {
   role: AdminRole;
   active: boolean;
   revision: number;
-  username?: string;
 }
 
 export const AdminProfileContext = createContext<AdminProfile | null>(null);

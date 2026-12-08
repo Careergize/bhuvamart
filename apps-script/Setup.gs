@@ -34,7 +34,7 @@ function migrateAdminAuthSchema() {
   }
   return scriptLock(() => {
     const version = props.getProperty("AUTH_SCHEMA_VERSION");
-    if (version && version !== AUTH_SCHEMA_VERSION) throw new Error("Unsupported authentication schema version.");
+    if (version && !["1", AUTH_SCHEMA_VERSION].includes(version)) throw new Error("Unsupported authentication schema version.");
     const file = SpreadsheetApp.openById(id);
     const tabs = JSON.parse(props.getProperty("TAB_IDS") || "{}");
     for (const [name, fields] of Object.entries(AUTH_TABLES)) {
@@ -59,6 +59,12 @@ function migrateAdminAuthSchema() {
       tabs[name] = sheet.getSheetId();
     }
     SpreadsheetApp.flush();
+    const services = sheetServices(props);
+    const now = services.now();
+    const { Sessions } = services.read(["Sessions"]);
+    const obsolete = Sessions.flatMap((row, index) => row[6] === "google" && !row[4]
+      ? patchCells(tabs.Sessions, index, { 4: now }) : []);
+    if (obsolete.length) services.batch(obsolete);
     props.setProperties({ TAB_IDS: JSON.stringify(tabs), AUTH_SCHEMA_VERSION });
   });
 }

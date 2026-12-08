@@ -4,7 +4,7 @@ The gateway preserves the storefront's paise-based quotes and receipts and retur
 
 ## Transport and errors
 
-The same-origin Cloudflare Pages gateway checks request size, content type and origin. Admin sign-in verifies Google Identity Services credentials, then Apps Script checks the provisioned user record and issues a server-managed session through the gateway. Protected calls forward the session hash in an HMAC-signed payload with a 90-second timestamp window and a single-use nonce. Apps Script validates the session and role before dispatch. The public gateway forwards only its public action allowlist. Raw GET health reports reachability. See [admin auth setup and operations](../ADMIN_AUTHENTICATION.md).
+The same-origin Vercel gateway checks request size, content type and origin. It verifies email/password credentials using the verifier held by Apps Script, then Apps Script checks the active user record and creates the session. Protected calls forward the session hash in an HMAC-signed payload with a 90-second timestamp window and a single-use nonce. Apps Script validates the session and role before dispatch. The commerce gateway forwards only its public action allowlist. Raw GET health reports reachability. See [admin auth setup and operations](../ADMIN_AUTHENTICATION.md).
 
 The Apps Script envelope is `{success,data,error,requestId,timestamp}`. Errors carry `{code,message}`. Apps Script uses application-level errors. The gateway maps validation, access, missing records, conflicts, throttling and temporary failures to HTTP 400/422, 401/403, 404, 409, 429 and 503 as applicable. Requests and responses use JSON. Private responses use `Cache-Control: no-store`. Cross-origin browser access is disabled. The redirect follow-up is GET-only to the allowlisted Google content origin, without the signed request body.
 
@@ -29,16 +29,18 @@ Quotes and receipts use INR paise. The backend checks publication, stock, shippi
 
 ## Admin operations
 
-Call `POST /api/admin` with `{action,input}` using the GIS sign-in flow. The public build flags do not grant authorization. Every commerce mutation requires a UUID `input.key`. Reuse it for retries with identical inputs. Conflicts from changed version require reloading the record. All operations can return authentication, validation, not-found, rate-limit, conflict or unavailable errors where applicable. Pagination accepts `page,size,search` with a maximum size of 100.
+Call same-origin `POST /api/admin` with `{action,input}` using an email/password session. The public build flags do not grant authorization. Every commerce mutation requires a UUID `input.key`. Reuse it for retries with identical inputs. Conflicts from changed version require reloading the record. All operations can return authentication, validation, not-found, rate-limit, conflict or unavailable errors where applicable. Pagination accepts `page,size,search` with a maximum size of 100.
 
 | Action | Input | Data and domain rules |
 | --- | --- | --- |
-| loginChallenge | Empty object | GIS client ID and browser nonce, with a short-lived challenge cookie |
-| login | `credential` from GIS callback | Verified profile and HttpOnly session cookie. Generic denial for invalid credentials or unapproved accounts. |
+| passwordLogin | `email,password` | Verified profile and HttpOnly session cookie. Invalid passwords, unknown emails and inactive accounts share a generic denial. |
 | adminSession | Empty object | Verified profile with ID, email, role, active status and revision |
 | logout | Empty object | Revokes the current session and clears its cookie |
 | listUsers | Empty object | OWNER only. Current user profiles. |
-| provisionUser | `email,role,active` | OWNER only. Adds an approved Google account. |
+| provisionUser | `email,role,active` | OWNER only. Adds an approved admin account. |
+| issuePasswordReset | `id,revision` | OWNER only. Returns a single-use reset code with a 15-minute expiration. |
+| resetPassword | `email,resetCode,password` | Consumes a valid code, updates the password and revokes sessions. |
+| changePassword | `currentPassword,password` | Validates the current password, updates it and revokes sessions. |
 | updateUser | `id,revision,role,active` | OWNER only. Updates role and activation and revokes affected sessions. |
 | listSecurityAuditLogs | Optional `page,size,search` | OWNER only. Paged authentication and authorization events. |
 | listAdminProducts, getAdminProduct | Page request, or `id` | Product page or editable record and version |

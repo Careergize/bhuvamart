@@ -38,7 +38,6 @@ const gateway = stagingPlugin(async request => {
       BHUVAMART_PROXY_SECRET: current.BHUVAMART_ADMIN_PROXY_SECRET,
     },
     clientIp: "loopback-admin",
-    passwordOnly: true,
     loopbackOrigin: origin,
   });
 }, { origin, matches: path => path === "/api/admin" });

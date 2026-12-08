@@ -12,6 +12,7 @@ import { ErrorText, Heading } from "./ui";
 import { ToastContext } from "./ui-state";
 import { AuditLogs } from "./AuditLogs";
 import { PasswordLogin } from "./PasswordLogin";
+import { ChangePassword } from "./ChangePassword";
 import { LoginLayout } from "./LoginLayout";
 import { UserManagement } from "./UserManagement";
 import { AdminProfileContext, type AdminProfile, type AdminRole } from "./auth-profile";
@@ -24,7 +25,7 @@ const links = [
   ...(isLiveAdmin ? [["Audit logs", "/audit", ClipboardList] as const, ["Users", "/users", Users] as const] : []),
 ] as const;
 const ownerSections = ["/settings", "/audit", "/users"];
-const staffSections = ["/orders", "/products", "/inventory"];
+const staffSections = ["/orders", "/products", "/inventory", "/account"];
 function allowedSection(role: AdminRole, section: string) {
   if (ownerSections.includes(section)) return role === "OWNER";
   return role !== "STAFF" || staffSections.includes(section);
@@ -134,7 +135,7 @@ function Shell({ signOut, profile, children }: { signOut: () => void; profile: A
       <button className="ad-collapse" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(value => !value)}>{collapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</button>
       <button className="ad-menu" aria-label="Open navigation" aria-expanded={drawer} aria-controls="admin-drawer" onClick={() => setDrawer(true)}><Menu size={20}/></button>
       <nav aria-label="Breadcrumb" className="ad-crumb"><Link to={home}>Store management</Link><span> / </span>{segments.length > 2 ? <><Link to={"/admin/" + segments[1]}>{section}</Link><span> / </span><span aria-current="page">{segments[2] === "new" ? "Add product" : segments[3] === "edit" ? "Edit product" : "Details"}</span></> : <span aria-current="page">{section}</span>}</nav>
-      </div><div className="ad-actions">{!isLiveAdmin && <span className="ad-demo">Demo mode</span>}{isLocalStaging && <span className="ad-demo">Local staging</span>}<a className="ad-button ad-storefront" href="/">View storefront <ArrowUpRight size={15}/></a></div></header>
+      </div><div className="ad-actions">{!isLiveAdmin && <span className="ad-demo">Demo mode</span>}{isLocalStaging && <span className="ad-demo">Local staging</span>}{isLiveAdmin && !isLocalStaging && <Link className="ad-button" to="/admin/account">Change password</Link>}<a className="ad-button ad-storefront" href="/">View storefront <ArrowUpRight size={15}/></a></div></header>
       <main className="ad-main" id="admin-main" ref={main} tabIndex={-1}>{children}</main>
     </div><div className="ad-toast" role="status">{toast}</div></div></ToastContext.Provider>;
 }
@@ -217,6 +218,7 @@ function AdminRoutes() {
       <Route path="/admin/discounts" element={<Discounts/>}/><Route path="/admin/analytics" element={<Dashboard key="analytics" analytics/>}/><Route path="/admin/settings" element={<Settings/>}/>
       {isLiveAdmin && <Route path="/admin/audit" element={<AuditLogs />} />}
       {isLiveAdmin && <Route path="/admin/users" element={<UserManagement />} />}
+      {isLiveAdmin && !isLocalStaging && <Route path="/admin/account" element={<ChangePassword />} />}
       <Route path="/admin/unauthorized" element={unauthorized}/>
       <Route path="*" element={<Heading title="Page not found"><Link to="/admin">Back to overview</Link></Heading>}/>
     </Routes>}

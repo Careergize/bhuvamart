@@ -1,115 +1,28 @@
-# BhuvaMart admin authentication
+# BhuvaMart administrator authentication
 
-The Vercel admin dashboard uses usernames and passwords stored as salted hashes in `Users`. Use the [Vercel username and password setup](#vercel-username-and-password) below for the existing Vercel project. The earlier Pages gateway supports Google Identity Services for legacy deployments.
+The admin dashboard signs in with the email in `Users` and an application password. There is no public registration. `OWNER` can provision accounts, change roles or activation, and issue a one-time password setup or reset code. `ADMIN` retains management permissions and `STAFF` retains the existing fulfilment, product and inventory permissions.
 
-The proxy sends signed requests to Apps Script using the existing timestamp and replay checks. Each hosted session uses a random 256-bit token in a host-only `Secure`, `HttpOnly`, `SameSite=Strict` cookie with an eight-hour absolute lifetime. The proxy forwards only its SHA-256 digest over the signed transport. Apps Script checks the current account and role on every protected request. Logout revokes the current session. Changes to an account's role or active status revoke all its sessions. Every browser request must be an exact-origin JSON POST. Google login also requires the browser challenge cookie and consumes the challenge once after successful verification.
+Vercel applies PBKDF2-HMAC-SHA-256 with 600,000 iterations and a fresh 128-bit random salt per password. It verifies passwords before sending signed session requests to Apps Script. Apps Script authorizes each session against the current account and role. It stores password verifiers and reset-code digests in the restricted workbook and SHA-256 session-token digests in `Sessions`. The eight-hour cookie is host-only, Secure, HttpOnly and SameSite=Strict. Same-origin JSON POST checks protect authenticated requests from CSRF. Reset and password changes revoke sessions. Account changes revoke sessions and clear pending reset codes. Sign-in and reset attempts are limited per client, globally and per normalized account, and failed authentications are audited.
 
-| Capability | OWNER | ADMIN | STAFF |
-| --- | --- | --- | --- |
-| Products, inventory, order fulfilment and existing COD workflow | Yes | Yes | Yes |
-| Set prices, manage coupons and categories | Yes | Yes | Read category choices and existing prices |
-| Storefront content, analytics, customer directory and order exports | Yes | Yes | — |
-| Store settings, user provisioning, permissions and audit logs | Yes | — | — |
+## Upgrade the existing Sheets workbook
 
-Staff can create and duplicate unpriced drafts. An owner or admin must price them before staff can publish them. Staff can assign product categories from the existing catalogue and view customer data needed for individual orders.
+1. Use the confirmed isolated Apps Script project and workbook first. Verify `SPREADSHEET_ID`, and for staging verify `ENVIRONMENT=test` and `TEST_SPREADSHEET_ID` matches the isolated workbook. Keep orders, COD reconciliation and email notifications disabled during verification.
+2. Install the updated Apps Script source into that same project. Run `setupAdminLogin` from the editor and check its execution log. It appends the two reset columns and revokes OAuth sessions. It preserves existing password verifiers, roles, commerce records, and legacy columns. Existing users sign in with column **B** using the password already associated with column **J**.
+3. The migration accepts matching older header layouts. If there are custom columns immediately after the former auth headers, back up the workbook and move those custom columns after the required schema before retrying.
 
-## Isolated staging setup
-
-### 1. Configure Google Identity Services
-
-1. In a client-controlled Google Cloud project, configure Google Auth Platform branding and its audience. Choose Internal if every administrator belongs to the same Workspace organization. For External testing, add the approved staging identities to the consent screen's test users, where required by Google.
-2. Create an OAuth client of type **Web application**. Add the exact isolated HTTPS Pages origin under **Authorized JavaScript origins**, with no path or trailing slash. The GIS JavaScript callback posts to the same origin, so this flow needs no OAuth redirect URI or OAuth client secret.
-3. For each hosted environment, configure its exact origin and client ID. Keep any optional Cloudflare Access policy compatible with the sign-in page and API. The application authenticates through GIS and has no dependency on Access assertion headers.
-4. If the host applies a CSP, allow the Google GIS endpoints according to Google's integration guide. The staging Pages build includes a popup-compatible Cross-Origin-Opener-Policy for the admin HTML paths. Verify the headers on the actual deployed paths. [GIS setup and configuration](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid) · [Cloudflare Pages headers](https://developers.cloudflare.com/pages/configuration/headers/)
-
-### 2. Configure Apps Script and migrate
-
-Confirm the staging workbook and Apps Script project IDs with the owner. Back up the workbook and keep it Restricted. Use a distinct shared secret for staging.
-
-| Script property | Value |
+| Tab | Columns in order |
 | --- | --- |
-| `SPREADSHEET_ID`, `TEST_SPREADSHEET_ID` | The same confirmed isolated workbook ID |
-| `ENVIRONMENT` | `test` in staging |
-| `API_SHARED_SECRET` | Strong, independently generated secret that matches the Pages runtime binding |
-| `ACCEPT_ORDERS`, `ALLOW_ORDER_ACCEPTANCE`, `ALLOW_COD_RECONCILIATION`, `ENABLE_EMAIL_NOTIFICATIONS` | `false` in staging |
-| `FIRST_OWNER_EMAIL` | Approved Google account email, used once by the bootstrap |
-| `ENABLE_LOCAL_ADMIN`, `LOCAL_ADMIN_EMAIL` | Optional for explicit loopback staging. Set to `true` and the active staging operator's email. Leave unset on hosted-only staging and production. |
-| `SCHEMA_VERSION`, `TAB_IDS`, `AUTH_SCHEMA_VERSION`, `ORDER_HASH_SECRET` | Managed by setup and migration |
-| `AUTH_LOGIN_RATE`, `AUTH_PENDING_CHANGE` | Runtime-managed throttling and recovery state |
-
-Enable Advanced Sheets v4 in Apps Script and the Sheets API in its linked Cloud project where required. For a workbook already on schema 2, run `migrateAdminAuthSchema` in the Apps Script editor. For a fresh isolated workbook, run `setupTestDatabase` first. The auth migration can be rerun. It creates missing auth sheets, extends compatible header prefixes, preserves trailing columns, and stops before modifying sheets with incompatible headers. It leaves commerce records and legacy `Admins` and `Audit_Logs` data in place. Existing `Admins` rows and `ADMIN_ALLOWED_EMAILS` properties do not grant access under the new router.
-
-| Sheet | Columns |
-| --- | --- |
-| `Users` | `user_id email role active google_subject revision created_at updated_at username password_hash` |
+| `Users` | `user_id email role active google_subject revision created_at updated_at username password_hash reset_token_hash reset_expires_at` |
 | `Sessions` | `token_hash user_id created_at expires_at revoked_at login_nonce_hash mode` |
 | `AuditLogs` | `event_id event outcome timestamp actor target details` |
 
-With `Users` empty, run `initializeFirstOwner` from the Apps Script editor. It writes the first active owner and consumes `FIRST_OWNER_EMAIL`. Sign in as that owner, open **Users**, and provision each approved Google email explicitly. Provisioning can create an active or inactive account. Share the admin URL with the approved user through your normal channel. The dashboard does not send invitation email. Disabling or demoting the last active owner is blocked. Provision a second trusted owner and validate that they can sign in before demoting the first.
+Keep the legacy `google_subject`, `username`, and `login_nonce_hash` columns in place. The new login ignores them.
 
-### 3. Publish a version to the confirmed staging target
+## First-owner password setup
 
-From the repository root, create a local ignored `.clasp.json` with the verified staging `scriptId` and `"rootDir": "./apps-script"`. Back up or diff the remote script in a separate directory first. `clasp push` replaces remote source files. Verify the output of `show-file-status` contains the expected `.gs` files and manifest. Enable the Apps Script API for your clasp account. [clasp commands and deployment options](https://github.com/google/clasp) · [Apps Script deployments](https://developers.google.com/apps-script/concepts/deployments)
+If an active owner already has a password hash, use that account's email and existing password. For a workbook with no users, set `FIRST_OWNER_EMAIL` in Script Properties and run `initializeFirstOwner`. The function creates the owner row and removes the bootstrap property.
 
-```powershell
-npx @google/clasp@3 login
-npx @google/clasp@3 show-file-status
-npx @google/clasp@3 push
-# Run the migration and bootstrap in the Apps Script editor.
-npx @google/clasp@3 list-deployments
-npx @google/clasp@3 create-deployment --deploymentId '<isolated-staging-deployment-id>' --description 'BhuvaMart admin authentication'
-```
-
-For a new deployment use **Deploy → New deployment → Web app**, execute as the script owner, and use an access setting that lets the signed server proxy reach the web app. Use the versioned `/exec` URL. The script rejects unsigned calls even when its web URL is reachable. Disable superseded admin deployments as part of staging cutover. For rollback, disable the hosted admin switch first so an earlier admin implementation is never inadvertently exposed.
-
-| Pages setting | Value |
-| --- | --- |
-| Build `VITE_ENABLE_LIVE_ADMIN` | `true` for verified staging |
-| Build `VITE_ENABLE_ADMIN_PREVIEW` | `false` |
-| Runtime `BHUVAMART_ADMIN_ORIGIN` | Exact isolated HTTPS origin without a trailing slash |
-| Runtime `BHUVAMART_GOOGLE_CLIENT_ID` | Google Web OAuth client ID |
-| Runtime `BHUVAMART_APPS_SCRIPT_URL` | Isolated versioned Apps Script `/exec` URL |
-| Encrypted runtime `BHUVAMART_PROXY_SECRET` | Matches staging `API_SHARED_SECRET`. Enter as an encrypted secret in Pages. |
-| Runtime `BHUVAMART_ENABLE_ADMIN` | `true` after the isolated binding and app identity are verified |
-| Runtime `BHUVAMART_ENABLE_COMMERCE`, `BHUVAMART_ENABLE_ORDER_SUBMISSION` | Keep `false` for auth acceptance |
-
-From the repository root, use a dedicated Pages test project and configure the runtime values in its dashboard. Run these commands only with a confirmed isolated project and branch. [Wrangler Pages commands](https://developers.cloudflare.com/workers/wrangler/commands/pages/)
-
-```powershell
-npm ci
-$env:VITE_ENABLE_LIVE_ADMIN = 'true'
-$env:VITE_ENABLE_ADMIN_PREVIEW = 'false'
-npm run build
-npx wrangler pages deploy dist --project-name '<isolated-pages-project>' --branch '<isolated-staging-branch>'
-```
-
-Check that the staging host serves the expected SPA and `/api/admin` function. Use synthetic staging accounts to verify successful GIS login, anonymous and unapproved login, owner provisioning, staff access, same-origin cookies, cross-origin denial, logout, and revocation across two browsers. The optional [loopback smoke checks](LOCAL_STAGING_SETUP.md) use the local test key and verify Apps Script connectivity separately.
-
-## Operations and limitations
-
-- Application sessions remain valid until expiry, user change, or logout. Google sign-out, Google account suspension, and Workspace identity changes do not push revocations into BhuvaMart. Disable the BhuvaMart account for immediate revocation. An owner may need to provision a changed Google email separately because both email and subject are checked.
-- Sheets, Apps Script quotas and the shared script lock limit traffic. Each login window admits six attempts per edge client IP and 40 in total per minute. Shared IPs and distributed traffic can temporarily throttle legitimate sign-ins. Use edge rate controls for public-host traffic and monitor quota and audit growth.
-- Run `pruneExpiredAdminSessions` periodically from the editor or an owner-managed time trigger. Each run removes up to 500 sufficiently expired rows. Archive security logs before approaching the existing 20,000-row per-table read limit, and retain any pending recovery event until resolved. Workbook and script editors are privileged. Sheet audit rows are not tamper-evident against those editors.
-- If a Sheets response is lost during an authentication write, admin requests fail closed. Run `reconcileAdminAuthChange` in the editor. It clears the pending marker if the atomic batch's audit event exists. If it returns `blocked: true`, confirm the Google execution has finished and the event did not commit before removing `AUTH_PENDING_CHANGE` in Script Properties. Keep the audit event until reconciliation finishes.
-- The gateway secret authenticates the service, so compromise of that secret permits forged requests. Restrict secret and workbook access, redact any external tracing, and rotate the shared secret if exposed. The product uses its own audit records for login, logout, access denials, provisioning and role/status changes. Invalid login attempts omit submitted identities.
-- The last-owner invariant applies to application operations. Project and workbook owners control direct edits and recovery. Use synthetic tests to validate the intended access controls before enabling hosted admin.
-
-## Verification
-
-The backend suite runs Apps Script in a VM with in-memory Sheets, Script Properties, and a simulated lock. The hosted gateway test uses real Web Crypto with a generated RSA key and mocked Google JWKS and Apps Script endpoints. Local gateway tests exercise simulated staging dependencies. Playwright mocks GIS and the admin API for the hosted browser flow. Live Google, Pages and workbook acceptance is pending for the confirmed isolated staging environment.
-
-| Check | Result |
-| --- | --- |
-| `npm run test:backend` | 20 passed, covering verified and rejected credentials, unknown and disabled accounts, replay, expiry, concurrent sessions, logout, role escalation, last-owner protection, throttling, migration, and product, inventory and order operations. |
-| `npm run test:staging` | 3 passed with simulated dependencies. Includes loopback key checks, expiry, signed session use and logout. |
-| `npm run test:e2e` with Edge | 15 passed. Includes protected navigation, session restore and expiry, provisioning, production-build secret scan and storefront regressions. |
-| `npm run build` | Passed. Vite reports a bundle-size warning. |
-| `npm run lint` | Existing conditional React-hook errors in `src/pages/CheckoutPage.tsx`. |
-## Vercel username and password
-
-Update the existing Apps Script deployment with the current backend code. Run `migrateAdminAuthSchema` against its configured workbook to append `username` and `password_hash` to `Users`. If there are no users, set `FIRST_OWNER_EMAIL` and run `initializeFirstOwner` first. Update the existing web app deployment to the new version and keep its current URL.
-
-For the first active owner, enter a unique lowercase username in column I of that owner's row. Use 3–64 letters, digits, periods, underscores or hyphens and start with a letter or digit. Run this in PowerShell 7 to create the initial password hash. The prompt conceals the password.
+For the first active owner without a password, use the restricted workbook editor to paste a verifier into column J of the verified owner row. Generate it locally in PowerShell 7. The prompt conceals the password.
 
 ```powershell
 $adminPassword = Read-Host 'New admin password (15–128 characters)' -AsSecureString
@@ -122,12 +35,37 @@ try {
     [Security.Cryptography.HashAlgorithmName]::SHA256, 32)
   'pbkdf2-sha256${0}${1}${2}' -f 600000, [Convert]::ToHexString($adminSalt).ToLowerInvariant(), [Convert]::ToHexString($adminHash).ToLowerInvariant()
 } finally {
-  Remove-Variable adminPassword, adminPlaintext -ErrorAction SilentlyContinue
+  Remove-Variable adminPassword, adminPlaintext, adminHash, adminSalt -ErrorAction SilentlyContinue
 }
 ```
 
-Paste the resulting hash into column J of the same owner row. Keep the workbook restricted. Open the Vercel `/admin/login` and sign in with the username and original password. To set or change credentials for any admin afterward, use **Admin → Users → Set sign-in credentials**. Changing a password in the dashboard revokes that account's existing password sessions.
+After sign-in, an owner can use **Admin → Users → Issue reset code** for an active account. Share the code privately with the intended user. It expires in 15 minutes, can be used once, and is replaced when a new code is issued. The user opens **Forgot password?** and submits their email, code and new password. Signed-in users can use **Change password** with their current password.
 
-### Test a Users-sheet login on localhost
+## Push and update the existing Apps Script deployment
 
-In the ignored `.env.admin.local` file, set `BHUVAMART_ADMIN_APPS_SCRIPT_URL` to the test deployment's `/exec` URL and `BHUVAMART_ADMIN_PROXY_SECRET` to the matching Apps Script `API_SHARED_SECRET`. Run `npm run dev:admin` and open **http://localhost:4180/login**. Sign in with the username and original password from your test account. The default Vite preview at port 5173 can still be used for demo data.
+Use the **Script ID** from the existing Apps Script project's settings, separately from the web app **deployment ID** in its `/exec` URL. Back up and compare existing project source first. The project files must match the intended repository backend before using `clasp push`, which replaces remote files.
+
+1. Enable Apps Script API access for the authorized account and run `npx @google/clasp@3 login`.
+2. At the repository root, set up the ignored `.clasp.json` with `{"scriptId":"YOUR_EXISTING_STAGING_SCRIPT_ID","rootDir":"./apps-script"}`. Use the already configured staging project and confirm the script ID before pushing.
+3. Run `npx @google/clasp@3 show-file-status` and inspect the file list. It should contain the Apps Script source and manifest. Run `npx @google/clasp@3 push`, then run `setupAdminLogin` and the first-owner steps in the Apps Script editor.
+4. Run `npx @google/clasp@3 list-deployments` and identify the existing web app deployment. Run `npx @google/clasp@3 create-deployment --deploymentId YOUR_EXISTING_DEPLOYMENT_ID --description "BhuvaMart native admin authentication"`, or use **Deploy → Manage deployments → Edit → New version → Deploy**. The existing `/exec` URL stays the same. Use the deployer identity and access setting already required by the signed gateway.
+5. Set Preview environment variables using the manifest below and redeploy the verification branch on the existing Vercel project. Verify native sign-in, reset, change, logout, expiry, permission checks and public catalogue reads against the isolated workbook. Run checkout persistence only under the existing approved isolated test procedure.
+6. After approved staging verification, repeat against the existing production project and workbook during the auth cutover. Existing OAuth sessions will be revoked. Ensure an owner has a password verifier before sending traffic to the new login page.
+
+[clasp deployment documentation](https://github.com/google/clasp) · [Apps Script deployment versions](https://developers.google.com/apps-script/concepts/deployments)
+
+## Vercel variables
+
+| Variable | Required value |
+| --- | --- |
+| `VITE_ENABLE_LIVE_ADMIN` | `true` at build time |
+| `BHUVAMART_ENABLE_ADMIN` | `true` |
+| `BHUVAMART_ADMIN_ORIGIN` | The exact HTTPS origin serving admin, without a path or trailing slash |
+| `BHUVAMART_ADMIN_APPS_SCRIPT_URL` | The intended existing admin web app `/exec` URL. Set explicitly per environment to target the isolated workbook in Preview. |
+| `BHUVAMART_ADMIN_PROXY_SECRET` | Server-only Secret matching that admin Apps Script project's `API_SHARED_SECRET` |
+| `BHUVAMART_ENABLE_COMMERCE` | `true` when connecting the existing storefront |
+| `BHUVAMART_APPS_SCRIPT_URL` | The existing commerce web app `/exec` URL |
+| `BHUVAMART_PROXY_SECRET` | Server-only Secret matching the commerce project’s `API_SHARED_SECRET` |
+| `BHUVAMART_ENABLE_ORDER_SUBMISSION` | `false` during authentication verification and until order persistence is approved |
+
+For local testing against the approved test project, use the ignored `.env.admin.local` with `BHUVAMART_ADMIN_APPS_SCRIPT_URL` and `BHUVAMART_ADMIN_PROXY_SECRET`. Run `npm run dev:admin` and open http://localhost:4180/login.
