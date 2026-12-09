@@ -9,6 +9,7 @@ export interface AdminProfile {
   active: boolean;
   revision: number;
   username?: string;
+  simpleLogin?: boolean;
 }
 
 export const AdminProfileContext = createContext<AdminProfile | null>(null);

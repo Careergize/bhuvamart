@@ -89,7 +89,7 @@ function authTabsReady(props, services) {
   for (const [name, fields] of Object.entries(AUTH_TABLES)) {
     const tab = workbook.getSheetByName(name);
     if (!tab) fail("UNAVAILABLE", "Missing " + name + " tab. Run setupAdminLogin in Apps Script.");
-    const columns = fields.split(" ");
+    const columns = (name === "Users" && simpleUsersEnabled(props) ? "username password" : fields).split(" ");
     if (tab.getMaxColumns() < columns.length) fail("UNAVAILABLE", "Incomplete " + name + " headers. Run setupAdminLogin in Apps Script.");
     const headers = tab.getRange(1, 1, 1, columns.length).getValues()[0];
     if (!columns.every((column, index) => headers[index] === column)) {
@@ -219,6 +219,8 @@ function authManage(action, input, session, props, services) {
 
 function runAuthenticatedAdmin(action, input, tokenHash, clientKey, props, services) {
   authTabsReady(props, services);
+  if (simpleUsersEnabled(props)) return runSimpleAdmin(action, input, tokenHash, clientKey, props, services);
+  if (action === "simplePasswordLogin") fail("NOT_FOUND", "Simple login is not enabled.");
   if (props.getProperty("AUTH_PENDING_CHANGE")) fail("RETRY", "An authentication change needs reconciliation.");
   if (action === "loginAttempt") return authThrottle(props, clientKey, Date.now());
   if (action === "passwordLookup") {
@@ -289,4 +291,61 @@ function pruneExpiredAdminSessions() {
     if (requests.length) services.batch(requests);
     return requests.length;
   });
+}
+
+// Simple accounts are selected by the Users header, without role/status columns.
+function simpleUsersEnabled(props) {
+  const sheet = SpreadsheetApp.openById(props.getProperty("SPREADSHEET_ID")).getSheetByName("Users");
+  if (!sheet) return false;
+  const headers = sheet.getRange(1, 1, 1, 2).getValues()[0];
+  return headers[0] === "username" && headers[1] === "password";
+}
+
+function runSimpleAdmin(action, input, tokenHash, clientKey, props, services) {
+  if (action === "loginAttempt") return { ...authThrottle(props, clientKey, Date.now()), simpleLogin: true };
+  const accounts = services.read(["Users"]).Users.filter(row => String(row[0]).trim() && String(row[1])).map(row => {
+    const username = String(row[0]).trim().toLowerCase();
+    const password = String(row[1]);
+    const id = hmac(JSON.stringify([username, password]), props.getProperty("API_SHARED_SECRET") || props.getProperty("PROXY_SECRET"));
+    return { username, password, id };
+  });
+  const unique = account => accounts.filter(other => other.username === account.username).length === 1;
+  const profile = account => ({ id: account.id, username: account.username, email: account.username,
+    role: "OWNER", active: true, revision: 1, simpleLogin: true });
+  if (action === "simplePasswordLogin") {
+    const account = accounts.find(account => account.username === input.username);
+    if (!account || !unique(account) || typeof input.password !== "string" ||
+        !equalSignature(hmac(input.password, account.id), hmac(account.password, account.id)) ||
+        typeof input.tokenHash !== "string" || !/^[a-f0-9]{64}$/.test(input.tokenHash)) {
+      services.batch([authAudit(services, "login", "denied")]);
+      fail("UNAUTHORIZED", "Incorrect username or password.");
+    }
+    const now = services.now();
+    services.batch([appends(services.tabs.Sessions, [[input.tokenHash, account.id, now,
+      new Date(Date.parse(now) + 28800000).toISOString(), "", "", "password"]]),
+      authAudit(services, "password_login", "success", account.username)]);
+    return profile(account);
+  }
+  if (["login", "passwordLookup", "passwordSession", "loginDenied"].includes(action)) authDenied();
+  const sessions = services.read(["Sessions"]).Sessions;
+  const index = sessions.findIndex(row => row[0] === tokenHash);
+  const session = sessions[index];
+  const account = session && accounts.find(account => account.id === session[1]);
+  if (!account || !unique(account) || session[4] || session[6] !== "password" ||
+      !(Date.parse(session[3]) > Date.parse(services.now()))) authDenied();
+  if (action === "adminSession") return profile(account);
+  if (action === "logout") {
+    services.batch(patchCells(services.tabs.Sessions, index, { 4: services.now() }));
+    return null;
+  }
+  if (action === "listUsers") return accounts.filter(unique).map(profile);
+  if (["provisionUser", "updateUser", "setUserPassword"].includes(action)) {
+    fail("INVALID", "Edit username and password directly in the Users sheet.");
+  }
+  if (action === "listSecurityAuditLogs") {
+    const logs = services.read(["AuditLogs"]).AuditLogs;
+    return pagination(logs.slice().reverse().map(row => ({ id: row[0], action: row[1], status: row[2], timestamp: row[3], actor: row[4], target: row[5], details: row[6] || "" })), input);
+  }
+  authPermission("OWNER", action);
+  return runAdmin(action, input, account.username, props, services, "OWNER");
 }

@@ -143,6 +143,14 @@ export async function handleAdminRequest({ request, env, clientIp, passwordOnly 
       if (!usernamePattern.test(username) || typeof password !== "string" || !password.length || password.length > 128) return denied();
       const limit = await backend(env, "admin:loginAttempt", {}, client);
       if (!limit.success) return adminResult(limit);
+      if (limit.data?.simpleLogin) {
+      const simpleToken = randomAdminToken();
+      const simple = await backend(env, "admin:simplePasswordLogin", {
+        username, password, tokenHash: await hashAdminToken(simpleToken),
+      }, client);
+      if (simple.success) return setCookie(adminResult(simple), sessionCookie, simpleToken, 28800);
+      return adminResult(simple);
+      }
       const lookup = await backend(env, "admin:passwordLookup", { username }, client);
       if (!lookup.success) return adminResult(lookup);
       if (!await passwordMatches(password, lookup.data?.hash)) return adminResult(await backend(env, "admin:loginDenied", {}, client));
@@ -173,7 +181,7 @@ export async function handleAdminRequest({ request, env, clientIp, passwordOnly 
       const result = setCookie(adminResult(saved), sessionCookie, token, 28800);
       return setCookie(result, challengeCookie, "", 0);
     }
-    if (["loginAttempt", "loginDenied", "passwordLookup", "passwordSession"].includes(action)) return failure("NOT_FOUND", "Operation not available.", 404);
+    if (["loginAttempt", "loginDenied", "passwordLookup", "passwordSession", "simplePasswordLogin"].includes(action)) return failure("NOT_FOUND", "Operation not available.", 404);
     const token = cookie(request, sessionCookie);
     if (!token) return action === "logout" ? setCookie(response({ success: true, data: null }), sessionCookie, "", 0) : denied();
     const tokenHash = await hashAdminToken(token);

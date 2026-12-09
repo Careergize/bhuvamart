@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { adminRoles, type AdminProfile, type AdminRole } from "./auth-profile";
+import { adminRoles, useAdminProfile, type AdminProfile, type AdminRole } from "./auth-profile";
 import { adminRequest } from "./live-services";
 import { isLocalStaging } from "./services";
 import { ErrorText, Field, Heading, Load, Panel, Table } from "./ui";
@@ -55,6 +55,14 @@ function UserRow({ user, refresh }: { user: AdminProfile; refresh: () => void })
 }
 
 export function UserManagement() {
+  const profile = useAdminProfile();
+  if (profile?.simpleLogin) return <><Heading title="Users"/><Panel title="Sign-in accounts">
+    <p>Edit the Google Sheets Users tab using only username and password columns.</p>
+    <p>Every account has full dashboard access. Delete a row to remove access. Changing a password signs out existing sessions.</p>
+  </Panel></>;
+  return <LegacyUserManagement/>;
+}
+function LegacyUserManagement() {
   const [role, setRole] = useState<AdminRole>("STAFF");
   const [active, setActive] = useState(true);
   const [pending, setPending] = useState(false);

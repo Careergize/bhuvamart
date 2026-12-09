@@ -1,3 +1,19 @@
+# Simple username and password login
+
+The current gateway supports a Users sheet with exactly these headers in A1:B1:
+
+| username | password |
+| --- | --- |
+| testadmin | BhuvaTest!2026#Login |
+
+Back up the existing Users tab before replacing its contents. Keep the tab named Users. Remove old column validations and use plain text formatting for both columns, especially passwords with leading zeros. Each username must be unique (case insensitive). Passwords are case sensitive. Every listed account has full dashboard access. No email, role, active flag, or password hash is required. Passwords are visible to workbook editors; use unique passwords.
+
+Deploy the updated Auth.gs, Server.gs and Setup.gs together with the other existing Apps Script files. After entering the two-column headers, run setupAdminLogin once to register Users, Sessions and AuditLogs without changing the two-column layout. Deploy a new Apps Script version, and redeploy the frontend with the updated gateway. Keep the existing signing secret and spreadsheet properties. These steps change authentication only; do not replace commerce tabs.
+
+Deleting a row or changing its password invalidates existing sessions on the next request. The dashboard Users page directs users to edit the sheet and does not display passwords. Login attempts remain throttled, backend calls remain signed, and sessions use secure HTTP-only cookies.
+
+The instructions below describe the older role-based sheet format, which remains supported for workbooks that retain its headers.
+
 # BhuvaMart admin authentication
 
 The Vercel admin dashboard uses usernames and passwords stored as salted hashes in `Users`. Use the [Vercel username and password setup](#vercel-username-and-password) below for the existing Vercel project. The earlier Pages gateway supports Google Identity Services for legacy deployments.

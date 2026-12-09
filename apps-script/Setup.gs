@@ -40,15 +40,15 @@ function migrateAdminAuthSchema() {
     for (const [name, fields] of Object.entries(AUTH_TABLES)) {
       const sheet = file.getSheetByName(name);
       if (!sheet || !sheet.getLastRow()) continue;
-      const expected = fields.split(" ");
+      const expected = (name === "Users" && simpleUsersEnabled(props) ? "username password" : fields).split(" ");
       const actual = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-      const minimum = name === "Users" ? 8 : expected.length;
+      const minimum = name === "Users" && !simpleUsersEnabled(props) ? 8 : expected.length;
       if (!actual[0] || actual.length < minimum || actual.slice(0, expected.length).some((value, index) => value !== expected[index])) {
         throw new Error("Unexpected headers in " + name + ". Back up and reconcile the columns before migrating.");
       }
     }
     for (const [name, fields] of Object.entries(AUTH_TABLES)) {
-      const columns = fields.split(" ");
+      const columns = (name === "Users" && simpleUsersEnabled(props) ? "username password" : fields).split(" ");
       const sheet = file.getSheetByName(name) || file.insertSheet(name);
       if (sheet.getMaxColumns() < columns.length) {
         sheet.insertColumnsAfter(sheet.getMaxColumns(), columns.length - sheet.getMaxColumns());

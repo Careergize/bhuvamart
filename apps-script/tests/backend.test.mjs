@@ -761,3 +761,29 @@ test("admin login recognizes existing auth tabs when registration properties are
   assert.equal(rejected.error.code, "UNAVAILABLE");
   assert.match(rejected.error.message, /Incorrect Users headers/);
 });
+
+test("two-column plain password login rejects duplicates and invalidates sessions after sheet changes", async () => {
+  const store = harness();
+  store.initialize();
+  store.headers.set("Users", ["username", "password"]);
+  store.db.Users = [["testadmin", "TestPassword!123"]];
+  const origin = "https://store.example.invalid";
+  const post = (action, input = {}, cookie = "") => handleAdminRequest({
+    env: { BHUVAMART_ENABLE_ADMIN: "true", BHUVAMART_ADMIN_ORIGIN: origin }, passwordOnly: true,
+    request: new Request(origin + "/api/admin", { method: "POST",
+      headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ action, input }) }),
+  }, { backend: async (_, action, input, client, hash) => store.api(action.slice(6), input, hash) });
+  assert.equal((await post("passwordLogin", { username: "testadmin", password: "wrong" })).status, 401);
+  const login = await post("passwordLogin", { username: "TESTADMIN", password: "TestPassword!123" });
+  assert.equal(login.status, 200);
+  const body = await login.json();
+  assert.equal(body.data.simpleLogin, true);
+  assert.equal(JSON.stringify(body).includes("TestPassword!123"), false);
+  const cookie = login.headers.getSetCookie()[0].split(";")[0];
+  assert.equal((await post("adminSession", {}, cookie)).status, 200);
+  store.db.Users[0][1] = "changed-password";
+  assert.equal((await post("adminSession", {}, cookie)).status, 401);
+  store.db.Users.push(["testadmin", "changed-password"]);
+  assert.equal((await post("passwordLogin", { username: "testadmin", password: "changed-password" })).status, 401);
+});
