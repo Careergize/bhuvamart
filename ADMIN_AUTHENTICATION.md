@@ -1,3 +1,13 @@
+# Current deployment: authentication disabled
+
+As requested, dashboard access and Apps Script API operations are public. The frontend opens /admin without login, and both gateways send unsigned JSON. The Users sheet, AUTH_SCHEMA_VERSION, admin origin, Google client ID, and proxy signing secrets are no longer used for access control. Anyone with the deployment URL can modify store data.
+
+Deploy the updated Server.gs and Config.gs into the existing Apps Script project, retaining the other files. Deploy a new version, configure both gateway deployment URL variables if the URL changes, then redeploy the frontend. Keep SPREADSHEET_ID, SCHEMA_VERSION, TAB_IDS and existing commerce settings. Keep ORDER_HASH_SECRET for checkout integrity; it is separate from login. Restart npm run dev locally.
+
+Verification: node --test tests/open-access.test.mjs. The old authentication test suite documents the removed access-control behavior and is superseded for this deployment.
+
+---
+
 # Simple username and password login
 
 The current gateway supports a Users sheet with exactly these headers in A1:B1:

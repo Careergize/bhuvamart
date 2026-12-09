@@ -56,6 +56,7 @@ function UserRow({ user, refresh }: { user: AdminProfile; refresh: () => void })
 
 export function UserManagement() {
   const profile = useAdminProfile();
+  if (profile?.openAccess) return <><Heading title="Users"/><Panel title="Open dashboard"><p>User accounts and sign-in are disabled.</p></Panel></>;
   if (profile?.simpleLogin) return <><Heading title="Users"/><Panel title="Sign-in accounts">
     <p>Edit the Google Sheets Users tab using only username and password columns.</p>
     <p>Every account has full dashboard access. Delete a row to remove access. Changing a password signs out existing sessions.</p>

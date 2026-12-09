@@ -123,8 +123,8 @@ function Shell({ signOut, profile, children }: { signOut: () => void; profile: A
   function sidebar(mobile = false) {
     return <>
       <div className="ad-brand"><Link to={home} onClick={() => setDrawer(false)} aria-label="BhuvaMart overview"><strong>{collapsed && !mobile ? "B" : "BhuvaMart"}</strong>{(!collapsed || mobile) && <span>Store management</span>}</Link>{mobile && <button aria-label="Close navigation" onClick={() => setDrawer(false)} autoFocus><X size={20}/></button>}</div>
-      <nav aria-label="Admin navigation">{links.filter(([, path]) => !profile || allowedSection(profile.role, path)).map(([label, path, Icon]) => <NavLink end={!path} key={label} to={"/admin" + path} title={label} aria-label={label} onClick={() => setDrawer(false)}><Icon size={20}/>{(!collapsed || mobile) && <span>{label}</span>}</NavLink>)}</nav>
-      <div className="ad-owner"><span className="ad-avatar">B</span>{(!collapsed || mobile) && <div title={profile?.email}>{profile?.email ?? "Demo administrator"}<small>{profile?.role ?? "OWNER"}</small></div>}<button onClick={signOut} title="Sign out" aria-label="Sign out"><LogOut size={17}/></button></div>
+      <nav aria-label="Admin navigation">{links.filter(([, path]) => path !== "/users" && (!profile || allowedSection(profile.role, path))).map(([label, path, Icon]) => <NavLink end={!path} key={label} to={"/admin" + path} title={label} aria-label={label} onClick={() => setDrawer(false)}><Icon size={20}/>{(!collapsed || mobile) && <span>{label}</span>}</NavLink>)}</nav>
+      <div className="ad-owner"><span className="ad-avatar">B</span>{(!collapsed || mobile) && <div title={profile?.email}>{profile?.email ?? "Demo administrator"}<small>{profile?.role ?? "OWNER"}</small></div>}{!profile?.openAccess && <button onClick={signOut} title="Sign out" aria-label="Sign out"><LogOut size={17}/></button>}</div>
     </>;
   }
   return <ToastContext.Provider value={setToast}><div className={"ad ad-shell" + (collapsed ? " ad-collapsed" : "")}>
@@ -139,9 +139,9 @@ function Shell({ signOut, profile, children }: { signOut: () => void; profile: A
     </div><div className="ad-toast" role="status">{toast}</div></div></ToastContext.Provider>;
 }
 function AdminRoutes() {
-  const [session, setSession] = useState(() => import.meta.env.DEV && !isLiveAdmin && sessionStorage.getItem(demoSession) === "1");
-  const [checking, setChecking] = useState(isLiveAdmin);
-  const [profile, setProfile] = useState<AdminProfile | null>(null);
+  const [session, setSession] = useState(true);
+  const [checking, setChecking] = useState(false);
+  const [profile, setProfile] = useState<AdminProfile | null>({ id: "public-admin", email: "Store manager", role: "OWNER", active: true, revision: 1, openAccess: true });
   const [expired, setExpired] = useState(false);
   const enter = useCallback((user: AdminProfile) => {
     setProfile(user);
@@ -149,7 +149,7 @@ function AdminRoutes() {
     setExpired(false);
   }, []);
   useEffect(() => {
-    if (!isLiveAdmin || !session) return;
+    if (profile?.openAccess || !isLiveAdmin || !session) return;
     function endSession() {
       setProfile(null);
       setSession(false);
@@ -157,11 +157,11 @@ function AdminRoutes() {
     }
     window.addEventListener(adminSessionEnded, endSession);
     return () => window.removeEventListener(adminSessionEnded, endSession);
-  }, [session]);
+  }, [session, profile?.openAccess]);
   const [authError, setAuthError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!isLiveAdmin) return;
+    if (!isLiveAdmin || profile?.openAccess) return;
     let active = true;
     void adminRequest<AdminProfile>("adminSession").then(result => {
       if (!active) return;
@@ -171,7 +171,7 @@ function AdminRoutes() {
       setChecking(false);
     });
     return () => { active = false; };
-  }, [attempt, enter]);
+  }, [attempt, enter, profile?.openAccess]);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   if (checking) return <main className="ad-login ad" role="status">Checking administrator access…</main>;

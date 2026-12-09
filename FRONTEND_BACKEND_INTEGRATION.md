@@ -8,13 +8,13 @@ Open the existing BhuvaMart project in the Careergize team. In **Settings → Gi
 
 In **Settings → Environment Variables**, add the values below to the deployment's actual environment. Confirm that environment in **Deployments**, since a Git branch alias can point to a Production deployment. Use branch-scoped Preview values when testing on a separate preview branch.
 
-Use the supplied [Apps Script web app](https://script.google.com/macros/s/AKfycbyol4wbrGJlLzic1FOzrXHz7XuiP9nSh5rvTqzoLlBPsNZLon56jjBZw3-pGh35kI4v/exec) as the runtime value of `BHUVAMART_APPS_SCRIPT_URL`. This deployment is different from the address in the existing loopback staging configuration.
+Use the supplied [Apps Script web app](https://script.google.com/macros/s/AKfycbzCAOZKD2G7wgn56y6NWL3rMcrlxywXZAmkToqaUN_XdRnE8hVk0qiUJno1NVYZC4NQww/exec) as the runtime value of `BHUVAMART_APPS_SCRIPT_URL`. This deployment is different from the address in the existing loopback staging configuration.
 
 | Location | Setting | Required value |
 | --- | --- | --- |
 | Server runtime | `BHUVAMART_APPS_SCRIPT_URL` | The supplied `/exec` URL |
 | Server runtime, Secret | `BHUVAMART_PROXY_SECRET` | Exact existing Apps Script `API_SHARED_SECRET` for that deployment, at least 32 characters |
-| Server runtime | `BHUVAMART_ADMIN_APPS_SCRIPT_URL` | Optional admin URL override. The admin route defaults to the [new admin Apps Script deployment](https://script.google.com/macros/s/AKfycbzt5cqjpA9zLlvo7XEm_mJk1-Lu5wU_d2QG6zwIG5chkLc2IDVRNBBoIoMtzI3X9VpVRQ/exec). |
+| Server runtime | `BHUVAMART_ADMIN_APPS_SCRIPT_URL` | Optional admin URL override. The admin route defaults to the [new admin Apps Script deployment](https://script.google.com/macros/s/AKfycbzCAOZKD2G7wgn56y6NWL3rMcrlxywXZAmkToqaUN_XdRnE8hVk0qiUJno1NVYZC4NQww/exec). |
 | Server runtime, Secret | `BHUVAMART_ADMIN_PROXY_SECRET` | Exact `API_SHARED_SECRET` from the Apps Script project serving the admin URL, at least 32 characters |
 | Server runtime | `BHUVAMART_ADMIN_ORIGIN` | `https://bhuvamart-git-main-careergize.vercel.app` for the supplied alias, or the exact HTTPS origin used for that deployment's admin sign-in, with no path or trailing slash |
 | Build | `VITE_ENABLE_LIVE_ADMIN` | `true` to include the hosted dashboard |

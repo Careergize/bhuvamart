@@ -29,24 +29,15 @@ export async function readInput(request, limit = 8000) {
   return JSON.parse(text + decoder.decode());
 }
 
-export async function callBackend(env, action, input, client = "public", sessionHash) {
+export async function callBackend(env, action, input, client = "public") {
   const upstream = env.BHUVAMART_APPS_SCRIPT_URL;
-  const secret = env.BHUVAMART_PROXY_SECRET;
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(upstream || "") ||
-      typeof secret !== "string" || secret.length < 32) {
-    throw new Error("Store API is not configured");
-  }
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", encoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sign = async (value) => Array.from(new Uint8Array(
-    await crypto.subtle.sign("HMAC", key, encoder.encode(value)),
-  ), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  const payload = JSON.stringify({ at: Date.now(), action, input, clientKey: await sign("client:" + client), ...(action.startsWith("admin:") && { sessionHash, nonce: crypto.randomUUID() }) });
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(upstream || "")) throw new Error("Store API URL is not configured");
+  const clientKey = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(client))), byte => byte.toString(16).padStart(2, "0")).join("");
+  const payload = JSON.stringify({ at: Date.now(), action, input, clientKey });
   const signal = AbortSignal.timeout(15000);
   let upstreamResponse = await fetch(upstream, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ payload, signature: await sign(payload) }),
+    body: payload,
     signal, redirect: "manual",
   });
   if ([301, 302, 303].includes(upstreamResponse.status)) {

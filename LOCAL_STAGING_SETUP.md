@@ -89,3 +89,9 @@ The original storefront still uses its recovered static catalogue, browser-local
 | Local HTTP and browser behavior | Exercised configuration-file access denial, loopback sign-in, refresh, audit display and logout with simulated Apps Script. |
 | Code regression checks | Ran the existing 14 backend and 12 browser cases and three local gateway tests using simulated service dependencies. These checks provide no evidence of a live spreadsheet write. |
 | Actual staging connectivity and mutations | Pending the private staging configuration. The public health result is operator-reported. Signed health, qualified administrator access, test/notification verification, real request rejection, persisted writes and browser-to-Sheets acceptance remain unverified. |
+
+## Local storefront using Apps Script
+
+Run `npm run dev` and open http://localhost:5173. The local server now provides both `/api/commerce` and `/api/admin`, and the storefront reads live products/categories instead of mock data. `npm run dev:admin` provides the same integration at port 4180. `npm run dev:demo` retains the static fixture preview.
+
+Set `BHUVAMART_ADMIN_PROXY_SECRET` in the ignored `.env.admin.local` file to the current Apps Script `API_SHARED_SECRET`. The deployment URL is prefilled in that file. The commerce gateway uses the same deployment/secret unless `BHUVAMART_APPS_SCRIPT_URL` and `BHUVAMART_PROXY_SECRET` explicitly override them. Credentials stay server-side. Restart the server after changing frontend flags. Checkout submission remains disabled locally.

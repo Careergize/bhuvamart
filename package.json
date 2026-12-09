@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/admin-dev.mjs --port 5173",
     "dev:admin": "node scripts/admin-dev.mjs",
     "dev:staging": "node scripts/staging-dev.mjs",
     "test:staging": "node --test tests/staging-gateway.test.mjs",
@@ -12,8 +12,9 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test:backend": "node --test apps-script/tests/backend.test.mjs",
-    "test:e2e": "playwright test"
+    "test:backend": "node --test tests/open-access.test.mjs",
+    "test:e2e": "playwright test",
+    "dev:demo": "vite"
   },
   "dependencies": {
     "lucide-react": "^1.48.0",

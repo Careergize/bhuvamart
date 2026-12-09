@@ -10,15 +10,13 @@ function doPost(event) {
     if (typeof contents !== "string" || contents.length > 90000 || Number(event.postData.length || 0) > 90000) fail("INVALID", "Invalid request body.");
     let signed;
     try { signed = JSON.parse(contents); } catch { fail("INVALID", "Invalid request body."); }
-    const { payload, signature } = signed || {};
     const props = PropertiesService.getScriptProperties();
-    const secret = props.getProperty("API_SHARED_SECRET") || props.getProperty("PROXY_SECRET");
-    if (!secret || secret.length < 32 || typeof payload !== "string" || !equalSignature(signature, hmac(payload, secret))) {
-      fail("UNAUTHORIZED", "Request not authorized.");
+    let decoded = signed;
+    // Accept the older envelope during frontend cutover; no signature is required.
+    if (typeof signed?.payload === "string") {
+      try { decoded = JSON.parse(signed.payload); } catch { fail("INVALID", "Invalid request payload."); }
     }
-    let decoded;
-    try { decoded = JSON.parse(payload); } catch { fail("INVALID", "Invalid signed payload."); }
-    const { at, action: requested, input, clientKey, sessionHash, nonce } = decoded || {};
+    const { at, action: requested, input, clientKey } = decoded || {};
     const action = Object.prototype.hasOwnProperty.call(PUBLIC_ALIASES, requested) ? PUBLIC_ALIASES[requested] : requested;
     if (!Number.isSafeInteger(at) || Math.abs(Date.now() - at) > 90000 || !/^[a-f0-9]{64}$/.test(clientKey)) {
       fail("UNAUTHORIZED", "Request expired.");
@@ -28,7 +26,7 @@ function doPost(event) {
     if (action.startsWith("admin:")) {
       const name = action.slice(6);
       const operation = Object.prototype.hasOwnProperty.call(ADMIN_ALIASES, name) ? ADMIN_ALIASES[name] : name;
-      if (!isUuid(nonce)) fail("FORBIDDEN", "Administrator access is unavailable.");
+
       if (![...ADMIN_ACTIONS, "loginAttempt", "loginDenied", "login", "logout", "listUsers",
         "provisionUser", "updateUser", "setUserPassword", "passwordLookup", "passwordSession", "simplePasswordLogin", "listSecurityAuditLogs"].includes(operation)) fail("NOT_FOUND", "Operation not available.");
       if (props.getProperty("SCHEMA_VERSION") !== SCHEMA_VERSION) fail("UNAVAILABLE", "Initialize the database before using the admin API.");
@@ -36,9 +34,9 @@ function doPost(event) {
         const rateKey = "admin-rate:" + clientKey + ":" + Math.floor(Date.now() / 60000);
         const count = Number(cache.get(rateKey) || 0);
         if (count >= 90) fail("RATE_LIMIT", "Too many administrator requests.");
-        claimAdminNonce(props, nonce, Date.now());
+
         cache.put(rateKey, String(count + 1), 65);
-        return runAuthenticatedAdmin(operation, input, sessionHash, clientKey, props, sheetServices(props));
+        return runOpenAdmin(operation, input, props, sheetServices(props));
       });
       return envelope(requestId, data);
     }
@@ -188,4 +186,15 @@ function sheetServices(props) {
       }
     },
   };
+}
+
+// All dashboard operations are intentionally public, as requested by the store owner.
+function runOpenAdmin(action, input, props, services) {
+  const profile = { id: "public-admin", username: "Store manager", email: "Store manager", role: "OWNER", active: true, revision: 1, openAccess: true };
+  if (["adminSession", "login", "simplePasswordLogin"].includes(action)) return profile;
+  if (action === "logout") return null;
+  if (action === "listUsers") return [];
+  if (["provisionUser", "updateUser", "setUserPassword", "passwordLookup", "passwordSession", "loginAttempt", "loginDenied"].includes(action)) fail("NOT_FOUND", "User accounts are disabled.");
+  if (action === "listSecurityAuditLogs") return pagination([], input);
+  return runAdmin(action, input, "public-admin", props, services, "OWNER");
 }
