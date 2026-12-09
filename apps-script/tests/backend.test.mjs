@@ -787,3 +787,18 @@ test("two-column plain password login rejects duplicates and invalidates session
   store.db.Users.push(["testadmin", "changed-password"]);
   assert.equal((await post("passwordLogin", { username: "testadmin", password: "changed-password" })).status, 401);
 });
+
+test("simple login setup validates tables before repairing an old schema marker", () => {
+  const store = harness();
+  store.initialize();
+  store.headers.set("Users", ["username", "password"]);
+  store.db.Users = [["testadmin", "example-password"]];
+  store.props.setProperty("AUTH_SCHEMA_VERSION", "2");
+  store.headers.set("Sessions", ["broken"]);
+  assert.throws(() => store.runtime.migrateAdminAuthSchema(), /Unexpected headers in Sessions/);
+  assert.equal(store.props.getProperty("AUTH_SCHEMA_VERSION"), "2");
+  store.headers.set("Sessions", "token_hash user_id created_at expires_at revoked_at login_nonce_hash mode".split(" "));
+  store.runtime.migrateAdminAuthSchema();
+  assert.equal(store.props.getProperty("AUTH_SCHEMA_VERSION"), "1");
+  assert.deepEqual(store.db.Users, [["testadmin", "example-password"]]);
+});

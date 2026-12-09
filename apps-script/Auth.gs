@@ -81,7 +81,7 @@ function authDenied() { fail("UNAUTHORIZED", "Sign in with an approved administr
 function authTabsReady(props, services) {
   const version = props.getProperty("AUTH_SCHEMA_VERSION");
   if (version && version !== AUTH_SCHEMA_VERSION) {
-    fail("UNAVAILABLE", "The workbook has an unsupported administrator schema.");
+    fail("UNAVAILABLE", "The workbook has an unsupported administrator schema. Run setupAdminLogin using the updated Apps Script code.");
   }
   if (version === AUTH_SCHEMA_VERSION && Object.keys(AUTH_TABLES).every(name => Number.isInteger(services.tabs[name]))) return;
 

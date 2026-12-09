@@ -34,7 +34,11 @@ function migrateAdminAuthSchema() {
   }
   return scriptLock(() => {
     const version = props.getProperty("AUTH_SCHEMA_VERSION");
-    if (version && version !== AUTH_SCHEMA_VERSION) throw new Error("Unsupported authentication schema version.");
+    // For the two-column layout, validate every auth table below before
+    // registering the current version. Preserve accounts and session data.
+    if (version && version !== AUTH_SCHEMA_VERSION && !simpleUsersEnabled(props)) {
+      throw new Error("Unsupported authentication schema version.");
+    }
     const file = SpreadsheetApp.openById(id);
     const tabs = JSON.parse(props.getProperty("TAB_IDS") || "{}");
     for (const [name, fields] of Object.entries(AUTH_TABLES)) {
