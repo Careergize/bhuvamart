@@ -124,7 +124,7 @@ function Shell({ signOut, profile, children }: { signOut: () => void; profile: A
     return <>
       <div className="ad-brand"><Link to={home} onClick={() => setDrawer(false)} aria-label="BhuvaMart overview"><strong>{collapsed && !mobile ? "B" : "BhuvaMart"}</strong>{(!collapsed || mobile) && <span>Store management</span>}</Link>{mobile && <button aria-label="Close navigation" onClick={() => setDrawer(false)} autoFocus><X size={20}/></button>}</div>
       <nav aria-label="Admin navigation">{links.filter(([, path]) => path !== "/users" && (!profile || allowedSection(profile.role, path))).map(([label, path, Icon]) => <NavLink end={!path} key={label} to={"/admin" + path} title={label} aria-label={label} onClick={() => setDrawer(false)}><Icon size={20}/>{(!collapsed || mobile) && <span>{label}</span>}</NavLink>)}</nav>
-      <div className="ad-owner"><span className="ad-avatar">B</span>{(!collapsed || mobile) && <div title={profile?.email}>{profile?.email ?? "Demo administrator"}<small>{profile?.role ?? "OWNER"}</small></div>}{!profile?.openAccess && <button onClick={signOut} title="Sign out" aria-label="Sign out"><LogOut size={17}/></button>}</div>
+      <div className="ad-owner"><span className="ad-avatar">B</span>{(!collapsed || mobile) && <div title={profile?.email}>{profile?.email ?? "Demo administrator"}<small>{profile?.role ?? "OWNER"}</small></div>}<button onClick={signOut} title="Logout" aria-label="Logout"><LogOut size={17}/></button></div>
     </>;
   }
   return <ToastContext.Provider value={setToast}><div className={"ad ad-shell" + (collapsed ? " ad-collapsed" : "")}>
@@ -134,7 +134,7 @@ function Shell({ signOut, profile, children }: { signOut: () => void; profile: A
       <button className="ad-collapse" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(value => !value)}>{collapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</button>
       <button className="ad-menu" aria-label="Open navigation" aria-expanded={drawer} aria-controls="admin-drawer" onClick={() => setDrawer(true)}><Menu size={20}/></button>
       <nav aria-label="Breadcrumb" className="ad-crumb"><Link to={home}>Store management</Link><span> / </span>{segments.length > 2 ? <><Link to={"/admin/" + segments[1]}>{section}</Link><span> / </span><span aria-current="page">{segments[2] === "new" ? "Add product" : segments[3] === "edit" ? "Edit product" : "Details"}</span></> : <span aria-current="page">{section}</span>}</nav>
-      </div><div className="ad-actions">{!isLiveAdmin && <span className="ad-demo">Demo mode</span>}{isLocalStaging && <span className="ad-demo">Local staging</span>}<a className="ad-button ad-storefront" href="/">View storefront <ArrowUpRight size={15}/></a></div></header>
+      </div><div className="ad-actions">{!isLiveAdmin && <span className="ad-demo">Demo mode</span>}{isLocalStaging && <span className="ad-demo">Local staging</span>}<a className="ad-button ad-storefront" href="/">View storefront <ArrowUpRight size={15}/></a><button className="ad-logout" onClick={signOut}><LogOut size={17} aria-hidden="true"/>Logout</button></div></header>
       <main className="ad-main" id="admin-main" ref={main} tabIndex={-1}>{children}</main>
     </div><div className="ad-toast" role="status">{toast}</div></div></ToastContext.Provider>;
 }
@@ -207,6 +207,8 @@ function AdminRoutes() {
     setProfile(null);
     setExpired(false);
     setSession(false);
+    if (profile?.openAccess) window.location.replace("/");
+    else navigate("/admin/login", { replace: true });
   }}>
     {forbidden ? <Navigate to="/admin/unauthorized" replace/> : <Routes>
       <Route path="/admin" element={<Dashboard/>}/><Route path="/admin/orders" element={<Orders/>}/><Route path="/admin/orders/:id" element={<OrderDetail/>}/>

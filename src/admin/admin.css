@@ -35,6 +35,7 @@
 .ad-collapsed .ad-sidebar .ad-owner button { margin: auto; }
 .ad-top { min-height: 69px; padding: 12px 27px; background: #fff; border-bottom: 1px solid #e9eeeb; display: flex; justify-content: space-between; align-items: center; gap: 14px; }
 .ad-top button { display: inline-grid; place-items: center; padding: 7px; }
+.ad-top .ad-logout { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; }
 .ad-crumb { color: var(--muted); }
 .ad-crumb a { color: inherit; }
 .ad-demo { border-radius: 20px; padding: 4px 9px; background: #e4efe7; color: #24533a; font-size: 12px; font-weight: 650; white-space: nowrap; }
