@@ -40,8 +40,8 @@ function doPost(event) {
       });
       return envelope(requestId, data);
     }
-    if (!["catalogue", "product", "quote", "order", "categories", "settings", "coupon", "health"].includes(action)) fail("NOT_FOUND", "Operation not available.");
-    if (["quote", "coupon", "health", "catalogue", "product", "categories", "settings"].includes(action)) {
+    if (!["catalogue", "product", "quote", "order", "payment-order", "payment-verify", "categories", "settings", "coupon", "health"].includes(action)) fail("NOT_FOUND", "Operation not available.");
+    if (["quote", "coupon", "payment-order", "payment-verify", "health", "catalogue", "product", "categories", "settings"].includes(action)) {
       const rateKey = "public-rate:" + clientKey + ":" + Math.floor(Date.now() / 60000);
       const count = Number(cache.get(rateKey) || 0);
       if (count >= 90) fail("RATE_LIMIT", "Too many requests.");
@@ -61,7 +61,7 @@ function doPost(event) {
       const serialized = JSON.stringify(data);
       if (serialized.length < 30000) cache.put("public-catalogue", serialized, 15);
     }
-    if (action === "order") {
+    if (["order", "payment-order", "payment-verify"].includes(action)) {
       try { cache.remove("public-catalogue"); } catch { /* The public cache expires shortly. */ }
     }
     return envelope(requestId, publicResult(requested, input, data));
@@ -133,6 +133,10 @@ function sheetServices(props) {
     lock: scriptLock,
     schema2: props.getProperty("SCHEMA_VERSION") === SCHEMA_VERSION,
     accepting: acceptsOrders(props),
+    razorpayEnabled: !!(props.getProperty("RAZORPAY_KEY_ID") && props.getProperty("RAZORPAY_KEY_SECRET")),
+    razorpayKeyId: props.getProperty("RAZORPAY_KEY_ID"),
+    razorpay: (path, body) => razorpayRequest(props, path, body),
+    razorpaySignature: message => hmac(message, props.getProperty("RAZORPAY_KEY_SECRET")),
     tabs,
     notificationEmail: props.getProperty("NOTIFICATION_EMAIL"),
     batch: requests => Sheets.Spreadsheets.batchUpdate({ requests }, spreadsheetId),

@@ -18,7 +18,7 @@ function processNotificationQueue() {
       const subject = kind === "low-stock" ? "BhuvaMart low stock" : "BhuvaMart order " + row[1];
       const message = kind === "low-stock" ? "Product " + row[1] + " crossed its low stock threshold."
         : kind.startsWith("status:") ? "Order " + row[1] + " status: " + kind.slice(7)
-        : "Order received: " + row[1] + "\nTotal payable on delivery: INR " + Number(order?.[11] || 0).toFixed(2);
+        : "Order received: " + row[1] + "\n" + (order?.[12] === "razorpay" ? "Online payment: " + order[13] + ". Total: INR " : "Total payable on delivery: INR ") + Number(order?.[11] || 0).toFixed(2);
       return { id: row[0], to, subject, message };
     });
     if (!job) return;
@@ -40,11 +40,12 @@ function processNotificationQueue() {
 }
 function setupTriggers() {
   return scriptLock(() => {
-    const handler = "processNotificationQueue";
+    for (const handler of ["processNotificationQueue", "processRazorpayPayments"]) {
     const triggers = ScriptApp.getProjectTriggers().filter(trigger =>
       trigger.getHandlerFunction() === handler && trigger.getEventType() === ScriptApp.EventType.CLOCK);
     if (!triggers.length) ScriptApp.newTrigger(handler).timeBased().everyMinutes(15).create();
     for (const duplicate of triggers.slice(1)) ScriptApp.deleteTrigger(duplicate);
+    }
     return { scheduled: true, intervalMinutesForNewTriggers: 15 };
   });
 }

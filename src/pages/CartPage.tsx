@@ -1,37 +1,52 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowDown, ArrowRight, BookmarkPlus, MapPin, ShoppingBag, ShieldCheck, Trash2, Zap, BadgePercent } from "lucide-react";
+import { ArrowDown, ArrowRight, BookmarkPlus, MapPin, ShoppingBag, ShieldCheck, Trash2, Zap, BadgePercent, X } from "lucide-react";
 import { liveStorefrontEnabled, useCatalogue } from "../commerce/useCatalogue";
 import { commerceRequest, isQuote, type Quote } from "../commerce/api";
 import { useCart } from "../context/useCart";
 import { LocationModal } from "../components/LocationModal";
+import { LiveCheckout } from "../commerce/LiveCheckout";
 
 const money = (amount: number) => `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: liveStorefrontEnabled ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 export function CartPage() {
   const { cart, cartCount, cartTotal, cartOriginalTotal, cartDiscount, updateQuantity, removeFromCart, toggleWishlist, isWishlisted, deliveryEstimate } = useCart();
-  const { products } = useCatalogue();
+  const { products, data, loading } = useCatalogue();
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const navigate = useNavigate();
+  const openCheckout = () => liveStorefrontEnabled ? setCheckoutOpen(true) : navigate("/checkout");
+  const checkoutDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (checkoutOpen) checkoutDialog.current?.showModal();
+    else checkoutDialog.current?.close();
+  }, [checkoutOpen]);
   const [locationOpen, setLocationOpen] = useState(false);
   const [location, setLocation] = useState(() => localStorage.getItem("eshop_location") || "");
   const signature = JSON.stringify(cart.map(item => ({ productId: item.backendId, quantity: item.quantity })));
   const [result, setResult] = useState<{ signature: string; quote?: Quote; error?: string }>();
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
   const unavailable = cart.some(item => !item.backendId);
+  const checkoutClosed = !!data && (!data.settings.open || !data.orderSubmissionEnabled || !data.settings.cod && !data.settings.online);
+  const currentLines = cart.map(item => ({ item, product: products.find(product => product.backendId === item.backendId) }));
+  const currentSubtotal = !loading && currentLines.every(line => line.product?.inStock)
+    ? currentLines.reduce((sum, { item, product }) => sum + Math.round(product!.price * 100) * item.quantity, 0) / 100 : undefined;
 
   useEffect(() => {
-    if (!liveStorefrontEnabled || unavailable || !cart.length) return;
+    if (!liveStorefrontEnabled || unavailable || !cart.length || checkoutClosed) return;
     const controller = new AbortController();
     void commerceRequest("quote", isQuote, { items: JSON.parse(signature) }, controller.signal).then(
       quote => { if (!controller.signal.aborted) setResult({ signature, quote }); },
-      () => { if (!controller.signal.aborted) setResult({ signature, error: "We couldn’t load current totals. Please refresh to try again." }); },
+      error => { if (!controller.signal.aborted) setResult({ signature, error: error instanceof Error && "status" in error
+        ? error.message
+        : "We couldn’t load current totals. Check your connection and try again." }); },
     );
     return () => controller.abort();
-  }, [signature, unavailable, cart.length]);
+  }, [signature, unavailable, cart.length, quoteAttempt, checkoutClosed]);
 
   const quote = result?.signature === signature ? result.quote : undefined;
   const total = liveStorefrontEnabled ? quote ? quote.total / 100 : undefined : cartTotal;
   const savings = liveStorefrontEnabled ? (quote?.discount || 0) / 100 : cartDiscount;
-  const checkoutReady = !liveStorefrontEnabled || !!quote && !unavailable;
+  const checkoutReady = !liveStorefrontEnabled || !unavailable && currentSubtotal !== undefined;
 
   if (!cart.length) return <section className="flex min-h-[65vh] flex-col items-center justify-center bg-[#f1f3f6] px-4 text-center">
     <ShoppingBag size={56} className="text-slate-400" />
@@ -75,7 +90,7 @@ export function CartPage() {
           <div className="grid grid-cols-3 divide-x divide-slate-100 border-t border-slate-100 text-xs font-semibold text-slate-500 sm:text-sm">
             <button onClick={() => { const product = products.find(product => product.id === item.id); if (product) { if (!isWishlisted(product.id)) toggleWishlist(product); removeFromCart(item.id, item.selectedSize); } }} disabled={!products.some(product => product.id === item.id)} className="flex items-center justify-center gap-2 px-1 py-4 hover:text-blue-600 disabled:opacity-40"><BookmarkPlus size={15} />Save for later</button>
             <button onClick={() => removeFromCart(item.id, item.selectedSize)} className="flex items-center justify-center gap-2 px-1 py-4 hover:text-red-600"><Trash2 size={15} />Remove</button>
-            <button onClick={() => navigate("/checkout")} className="flex items-center justify-center gap-2 px-1 py-4 hover:text-blue-600"><Zap size={15} />Buy this now</button>
+            <button onClick={openCheckout} disabled={!checkoutReady} className="flex items-center justify-center gap-2 px-1 py-4 hover:text-blue-600 disabled:opacity-50"><Zap size={15} />Buy this now</button>
           </div>
         </article>)}
       </section>
@@ -83,11 +98,16 @@ export function CartPage() {
         <section className="bg-white shadow-sm">
           <h2 className="border-b border-slate-100 px-4 py-4 text-base font-semibold">Price Details</h2>
           <div className="px-4 pb-4">
-            {liveStorefrontEnabled && !quote ? <p role={result?.error || unavailable ? "alert" : "status"} className="py-5 text-sm text-slate-600">{unavailable ? "Remove unavailable items from your bag to see current totals." : result?.signature === signature && result.error ? result.error : "Updating order summary…"}</p> : <>
+            {liveStorefrontEnabled && !quote ? <div className="py-5 text-sm text-slate-600">
+              {currentSubtotal !== undefined && <dl className="mb-4 space-y-4" aria-label="Current item subtotal">
+                <div className="flex justify-between gap-4"><dt>Items subtotal ({cartCount} {cartCount === 1 ? "item" : "items"})</dt><dd>{money(currentSubtotal)}</dd></div>
+              </dl>}
+              <p role={result?.signature === signature && result.error && !checkoutClosed || unavailable ? "alert" : "status"}>{unavailable ? "Remove unavailable items from your bag to see current totals." : checkoutClosed ? "Delivery is included in the product price." : result?.signature === signature && result.error ? result.error : "Updating order summary…"}</p>
+              {!checkoutClosed && !unavailable && result?.signature === signature && result.error && <button type="button" onClick={() => { setResult(undefined); setQuoteAttempt(attempt => attempt + 1); }} className="mt-3 rounded-sm border border-slate-300 px-4 py-2 font-semibold text-blue-600 hover:bg-blue-50">Retry totals</button>}
+            </div> : <>
               <dl className="space-y-4 py-5 text-sm" aria-label="Current order totals">
                 <div className="flex justify-between gap-4"><dt>Price ({cartCount} {cartCount === 1 ? "item" : "items"})</dt><dd>{money(liveStorefrontEnabled ? quote!.subtotal / 100 : cartOriginalTotal)}</dd></div>
                 {savings > 0 && <div className="flex justify-between gap-4"><dt>Discount</dt><dd className="text-green-700">− {money(savings)}</dd></div>}
-                <div className="flex justify-between gap-4"><dt>Delivery Charges</dt><dd className={quote?.shipping ? "" : "text-green-700"}>{quote?.shipping ? money(quote.shipping / 100) : "Free"}</dd></div>
                 <div className="flex justify-between gap-4 border-t border-dashed border-slate-200 pt-5 font-semibold"><dt>Total Amount</dt><dd>{money(total!)}</dd></div>
               </dl>
               {savings > 0 && <p className="flex items-center justify-center gap-2 rounded-md bg-emerald-50 px-2 py-2 text-center text-sm text-green-700"><BadgePercent size={17} />You’ll save {money(savings)} on this order!</p>}
@@ -97,11 +117,18 @@ export function CartPage() {
         </section>
         <div className="flex items-center justify-center gap-3 px-5 py-1 text-sm font-medium text-slate-500"><ShieldCheck size={30} className="shrink-0 text-slate-400" /><p>Safe and secure checkout.<br />Shop with confidence at Bhuvamart.</p></div>
         <div className="flex items-center justify-between gap-4 bg-white p-2.5 shadow-sm">
-          <div className="pl-1">{!liveStorefrontEnabled && cartDiscount > 0 && <p className="text-xs text-slate-400 line-through">{money(cartOriginalTotal)}</p>}<p className="text-lg font-medium" aria-live="polite">{total === undefined ? "Calculating…" : money(total)}</p></div>
-          <button onClick={() => navigate("/checkout")} disabled={!checkoutReady} className="min-w-36 rounded-sm bg-[#ffcc00] px-7 py-3 text-sm font-semibold text-black transition hover:bg-[#f5c400] disabled:cursor-wait disabled:opacity-50">Place Order</button>
+          <div className="pl-1">{!liveStorefrontEnabled && cartDiscount > 0 && <p className="text-xs text-slate-400 line-through">{money(cartOriginalTotal)}</p>}<p className="text-lg font-medium" aria-live="polite">{total === undefined ? currentSubtotal !== undefined ? money(currentSubtotal) : "Totals unavailable" : money(total)}</p>{total === undefined && currentSubtotal !== undefined && <p className="text-xs text-slate-500">Items subtotal</p>}</div>
+          <button onClick={openCheckout} disabled={!checkoutReady} className="min-w-36 rounded-sm bg-[#ffcc00] px-7 py-3 text-sm font-semibold text-black transition hover:bg-[#f5c400] disabled:cursor-wait disabled:opacity-50">Checkout</button>
         </div>
       </aside>
     </div>
     <LocationModal isOpen={locationOpen} onClose={() => setLocationOpen(false)} currentLocation={location} onSelectLocation={value => { setLocation(value); try { localStorage.setItem("eshop_location", value); } catch { /* Keep the selected location for this visit. */ } }} />
+    <dialog ref={checkoutDialog} aria-labelledby="checkout-details-title" onCancel={() => setCheckoutOpen(false)} onClick={event => { if (event.target === event.currentTarget) setCheckoutOpen(false); }} className="m-auto max-h-[90vh] w-[min(95vw,720px)] overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-black/50">
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-5 py-4">
+        <h2 id="checkout-details-title" className="text-lg font-bold">Checkout</h2>
+        <button type="button" onClick={() => setCheckoutOpen(false)} aria-label="Close checkout" className="rounded-full p-2 hover:bg-slate-100"><X size={20} /></button>
+      </div>
+      {checkoutOpen && <LiveCheckout embedded onPaymentOpen={() => checkoutDialog.current?.close()} onPaymentClose={() => { if (checkoutDialog.current?.isConnected && !checkoutDialog.current.open) checkoutDialog.current.showModal(); }} />}
+    </dialog>
   </main>;
 }

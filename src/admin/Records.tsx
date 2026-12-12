@@ -17,13 +17,13 @@ export function Orders() {
   const [page, setPage] = useState(1);
   const toast = useToast();
   const query = { search, fulfilment: fulfilment || undefined, payment: payment || undefined, page };
-  const state = useLoad(() => services.orders.list(query), JSON.stringify(query));
+  const state = useLoad(() => services.orders.list(query), JSON.stringify(query), isLiveAdmin ? 30000 : 0);
   async function exportOrders() {
     const result = await services.orders.export(query);
     if (result.ok === false) return toast(result.error.message);
     csv("bhuvamart-orders.csv", [["Order ID", "Date", "Customer", "Total", "Payment method", "Payment status", "Fulfilment"], ...result.data.map(order => [order.id, order.date, order.customer.name, orderTotal(order), order.method, order.payment, order.fulfilment])]);
   }
-  return <><Heading title="Orders" description="Manage fulfilment, tracking and internal notes.">{!staff && <button onClick={exportOrders}>Export CSV</button>}</Heading>
+  return <><Heading title="Orders" description="Razorpay and cash-on-delivery orders. Updates every 30 seconds while this page is open."><button onClick={state.refresh}>Refresh orders</button>{!staff && <button onClick={exportOrders}>Export CSV</button>}</Heading>
     <Panel><div className="ad-toolbar"><input aria-label="Search orders" placeholder="Search orders" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }}/>
       <select aria-label="Fulfilment status" value={fulfilment} onChange={event => { setFulfilment(event.target.value as Fulfilment | ""); setPage(1); }}><option value="">All fulfilment statuses</option>{statuses.map(status => <option key={status}>{status}</option>)}</select>
       <select aria-label="Payment status" value={payment} onChange={event => { setPayment(event.target.value as Payment | ""); setPage(1); }}><option value="">All payment statuses</option>{payments.map(status => <option key={status}>{status}</option>)}</select>
@@ -90,7 +90,7 @@ export function OrderDetail() {
   return <><Heading title={"Order #" + id}><Link className="ad-button" to="/admin/orders">Back to orders</Link></Heading>
     <Load state={state}>{order => <div className="ad-split">
       <div className="ad-stack"><Panel title="Ordered products"><Table headings={["Product", "Quantity", "Unit price"]}>{order.items.map(item => <tr key={item.productId}><td>{item.name}</td><td>{item.quantity}</td><td>{money(item.price)}</td></tr>)}</Table>
-        <dl className="ad-details"><dt>Subtotal</dt><dd>{money(subtotal(order))}</dd><dt>Shipping</dt><dd>{money(order.shipping)}</dd>{Boolean(order.discount) && <><dt>Discount</dt><dd>{money(order.discount ?? 0)}</dd></>}<dt>Total</dt><dd>{money(orderTotal(order))}</dd><dt>Payment</dt><dd>{order.method} · <Badge>{order.payment}</Badge></dd></dl>
+        <dl className="ad-details"><dt>Subtotal</dt><dd>{money(subtotal(order))}</dd><dt>Shipping</dt><dd>{money(order.shipping)}</dd>{Boolean(order.discount) && <><dt>Discount</dt><dd>{money(order.discount ?? 0)}</dd></>}<dt>Total</dt><dd>{money(orderTotal(order))}</dd><dt>Payment</dt><dd>{isLiveAdmin && order.method === "Online" ? "Razorpay" : order.method} · <Badge>{order.payment}</Badge></dd></dl>
       </Panel>{isLocalStaging ? <Panel title="Fulfilment"><p>{order.fulfilment} · Read-only in local staging</p></Panel> : <OrderForm order={order} saved={state.refresh}/>}
       {isLiveAdmin && !isLocalStaging && <CodReconciliation order={order} saved={state.refresh}/>}</div>
       <div className="ad-stack"><Panel title="Customer"><dl className="ad-details"><dt>Name</dt><dd>{staff ? order.customer.name : <Link to={"/admin/customers/" + order.customer.id}>{order.customer.name}</Link>}</dd><dt>Email</dt><dd>{order.customer.email}</dd><dt>Phone</dt><dd>{order.customer.phone}</dd><dt>Delivery address</dt><dd>{order.address}</dd></dl></Panel>

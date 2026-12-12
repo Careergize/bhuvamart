@@ -92,7 +92,7 @@ function SettingsForm({ initial, integrations }: { initial: StoreSettings; integ
     return <Field label={label}><input type="number" required min="0" step=".01" value={form[key]} onChange={event => setForm({ ...form, [key]: event.target.valueAsNumber })}/></Field>;
   }
   function check(key: keyof StoreSettings, label: string) {
-    return <label className="ad-check"><input type="checkbox" disabled={(isLiveAdmin && key === "online") || (isLocalStaging && (key === "cod" || key === "accepting"))} checked={Boolean(form[key])} onChange={event => setForm({ ...form, [key]: event.target.checked })}/>{label}</label>;
+    return <label className="ad-check"><input type="checkbox" disabled={isLocalStaging && (key === "cod" || key === "online" || key === "accepting")} checked={Boolean(form[key])} onChange={event => setForm({ ...form, [key]: event.target.checked })}/>{label}</label>;
   }
   return <form className="ad-stack" onSubmit={async event => {
     event.preventDefault();

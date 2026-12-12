@@ -32,7 +32,7 @@ const gateway = stagingPlugin(async request => {
   if (new URL(request.url).pathname === "/api/commerce") {
     return handleCommerceRequest({ request, clientIp: "loopback-storefront", env: {
       BHUVAMART_ENABLE_COMMERCE: "true",
-      BHUVAMART_ENABLE_ORDER_SUBMISSION: "false",
+      BHUVAMART_ENABLE_ORDER_SUBMISSION: current.BHUVAMART_ENABLE_ORDER_SUBMISSION === "true" ? "true" : "false",
       BHUVAMART_APPS_SCRIPT_URL: current.BHUVAMART_APPS_SCRIPT_URL || current.BHUVAMART_ADMIN_APPS_SCRIPT_URL || defaultAppsScriptUrl,
       BHUVAMART_PROXY_SECRET: current.BHUVAMART_PROXY_SECRET || current.BHUVAMART_ADMIN_PROXY_SECRET,
     } });

@@ -122,7 +122,7 @@ function storeSettings(row = []) {
     announcement: catalogueDetails(row[23]).announcementActive === false ? "" : String(row[22] || ""), deliveryText: String(row[17] || ""),
     name: String(name || "BhuvaMart"), email: String(email || ""), phone: String(phone || ""),
     whatsapp: String(whatsapp || "").replace(/\D/g, ""), shipping: money(shipping),
-    threshold: money(threshold), cod: cod === true && row[18] !== false, open: status === "open" && row[21] !== true,
+    threshold: money(threshold), cod: cod === true && row[18] !== false, online: row[7] === true, open: status === "open" && row[21] !== true,
     orderEmail: String(orderEmail || ""), codPurchase: codPurchase === true,
     privacy: secureUrl(privacy), delivery: secureUrl(delivery), returns: secureUrl(returns),
   };
@@ -138,9 +138,6 @@ function getProducts(rows) {
 }
 
 function quoteCart(lines, products, settings, coupon) {
-  if (!settings.open || !settings.cod || settings.shipping === null) {
-    fail("CLOSED", "Checkout is currently unavailable.");
-  }
   const items = lines.map(({ productId, quantity }) => {
     const product = products.find((item) => item.id === productId);
     if (!product) fail("NOT_FOUND", "A product in your cart is no longer available.");
@@ -148,7 +145,7 @@ function quoteCart(lines, products, settings, coupon) {
     return { productId, sku: product.sku, name: product.name, quantity, unitPrice: money(product.price), product };
   });
   const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-  const shipping = settings.threshold !== null && subtotal >= settings.threshold ? 0 : settings.shipping;
+  const shipping = 0;
   if (!Number.isSafeInteger(subtotal + shipping)) fail("UNAVAILABLE", "The order quote is temporarily unavailable.");
   const discount = coupon ? discountFor(coupon, subtotal) : 0;
   return { items, subtotal, shipping, total: subtotal + shipping - discount,
@@ -167,7 +164,7 @@ function quoteToken(quote, services) {
 function receiptFrom(order, rows) {
   return {
     orderId: order[0], subtotal: money(order[9]), shipping: money(order[10]), total: money(order[11]),
-    ...(order[21] && { discount: money(order[22]) }), paymentMethod: "cod", paymentStatus: "pending", codPurchase: order[19] === true,
+    ...(order[21] && { discount: money(order[22]) }), paymentMethod: order[12], paymentStatus: order[13], codPurchase: order[19] === true,
     items: rows.filter((row) => row[0] === order[0]).map((row) => ({
       productId: row[1], sku: row[2], name: row[3], quantity: row[4], unitPrice: money(row[5]),
     })),
@@ -178,13 +175,13 @@ function createOrder(input, services, clientKey) {
   const { key, total, token } = input;
   if (typeof key !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key) ||
       !Number.isSafeInteger(total) || total < 0 || typeof token !== "string" ||
-      !/^[a-f0-9]{64}$/.test(token) || input.paymentMethod !== "cod") {
+      !/^[a-f0-9]{64}$/.test(token) || !["cod", "razorpay"].includes(input.paymentMethod)) {
     fail("INVALID", "The order request is invalid.");
   }
   const lines = normalizeLines(input.items);
   const customer = customerDetails(input.customer);
   const couponCode = input.couponCode ? normalizeCoupon(input.couponCode) : "";
-  const fingerprint = services.hash(JSON.stringify({ lines, customer, total, token, ...(couponCode && { couponCode }) }));
+  const fingerprint = services.hash(JSON.stringify({ lines, customer, total, token, ...(input.paymentMethod === "razorpay" && { paymentMethod: "razorpay" }), ...(couponCode && { couponCode }) }));
   const result = services.lock(() => {
     const rows = services.read(["Orders", "Products", "Settings", ...(services.schema2 ? ["Customers", "Discounts", "Categories"] : [])]);
     const pending = services.pending();
@@ -202,6 +199,8 @@ function createOrder(input, services, clientKey) {
     if (services.schema2 && !services.accepting) fail("CLOSED", "Checkout is currently unavailable.");
     services.limit(clientKey);
     const settings = storeSettings(rows.Settings[0]);
+    if (!settings.open) fail("CLOSED", "Checkout is currently unavailable.");
+    if (input.paymentMethod === "cod" ? !settings.cod : !settings.online || !services.razorpayEnabled) fail("CLOSED", "This payment method is currently unavailable.");
     let coupon = null;
     if (couponCode) {
       try { coupon = enabledCoupon(couponCode, rows, services.now()); }
@@ -223,7 +222,7 @@ function createOrder(input, services, clientKey) {
     const now = services.now();
     const { name, phone, email, address, city, state, pincode } = customer;
     const order = [id, key, name, phone, email, address, city, state, pincode, quote.subtotal / 100,
-      quote.shipping / 100, quote.total / 100, "cod", "pending", "received", "", now, now, fingerprint, settings.codPurchase];
+      quote.shipping / 100, quote.total / 100, input.paymentMethod, "pending", "received", "", now, now, fingerprint, input.paymentMethod === "cod" && settings.codPurchase];
     const extras = [];
     if (services.schema2) {
       const customerIndex = rows.Customers.findIndex(row => String(row[2]) === phone);
@@ -231,7 +230,7 @@ function createOrder(input, services, clientKey) {
       if (customerIndex < 0) extras.push(appends(services.tabs.Customers, [[customerId, name, phone, email, now]]));
       else extras.push(...patchCells(services.tabs.Customers, customerIndex, { 1: name, 3: email, 4: now }));
       order.push(customerId, quote.couponId || "", (quote.discount || 0) / 100, "", "", 1);
-      extras.push(appends(services.tabs.Payments, [[services.uuid(), id, "COD", "Pending", quote.total, "", now]]));
+      extras.push(appends(services.tabs.Payments, [[services.uuid(), id, input.paymentMethod === "cod" ? "COD" : "Razorpay", "Pending", quote.total, "", now]]));
       const jobs = [[email, "customer"], [services.notificationEmail || settings.orderEmail, "owner"]].filter(([recipient]) => recipient)
         .map(([, kind]) => [services.uuid(), id, kind, "pending", 0, now]);
       for (const { product, quantity } of quote.items) {
@@ -245,7 +244,7 @@ function createOrder(input, services, clientKey) {
       id, item.productId, item.sku, item.name, item.quantity, item.unitPrice / 100, item.quantity * item.unitPrice / 100,
     ]);
     const changes = quote.items.map(({ product, quantity }) => ({
-      row: product.row, version: services.schema2 ? Number(product.version || 0) + 1 : undefined, log: [services.uuid(), product.id, id, product.rawStock, -quantity, product.rawStock - quantity, "COD order received", now],
+      row: product.row, version: services.schema2 ? Number(product.version || 0) + 1 : undefined, log: [services.uuid(), product.id, id, product.rawStock, -quantity, product.rawStock - quantity, input.paymentMethod + " order received", now],
     }));
     services.setPending(id, "Orders");
     try {
@@ -268,12 +267,15 @@ function createOrder(input, services, clientKey) {
 }
 
 function operate(action, input, services, clientKey) {
+  if (action === "payment-order") return prepareRazorpayOrder(input, services, clientKey);
+  if (action === "payment-verify") return verifyRazorpayPayment(input, services);
+  if (action === "order" && input.paymentMethod !== "cod") fail("INVALID", "Use the payment checkout to pay online.");
   if (action === "order") return createOrder(input, services, clientKey);
   const rows = services.read(["Products", "Settings", ...(services.schema2 && (input.couponCode || action === "coupon") ? ["Orders", "Discounts"] : []), ...(services.schema2 && ["categories", "catalogue", "product", "quote", "coupon"].includes(action) ? ["Categories"] : []), ...(services.schema2 && action === "catalogue" ? ["Orders", "Order_Items"] : [])]);
   const settings = storeSettings(rows.Settings[0]);
   const categoryRows = rows.Categories || [];
   const products = availableCatalogue(rows.Products, categoryRows);
-  if (services.schema2 && !services.accepting) settings.cod = false;
+  if (services.schema2 && !services.accepting) { settings.cod = false; settings.online = false; }
   let categories, bestsellers, newArrivals;
   if (["categories", "catalogue"].includes(action)) {
     const legacy = new Map(products.filter(product => product.category).map(product => [product.category.toLowerCase(), { name: product.category }]));
@@ -321,7 +323,8 @@ function operate(action, input, services, clientKey) {
       storefront: publicStorefrontContent(rows.Settings[0], products, categories || []),
       products: products.map(({ row, stock, rawStock, threshold, version, ...product }) => ({ ...product, available: stock > 0 })),
       settings: { name: settings.name, email: settings.email, phone: settings.phone, whatsapp: settings.whatsapp,
-        open: settings.open, cod: settings.cod && settings.shipping !== null,
+        open: settings.open, cod: settings.cod,
+        online: settings.online && !!services.razorpayEnabled,
         privacy: settings.privacy, delivery: settings.delivery, returns: settings.returns,
         announcement: settings.announcement, deliveryText: settings.deliveryText, logo: storeHttps(rows.Settings[0]?.[16]) },
     };

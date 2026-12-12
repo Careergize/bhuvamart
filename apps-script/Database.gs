@@ -81,7 +81,7 @@ function setupDatabase() {
     validation(file.getSheetByName("Notification_Queue").getRange("D2:D"), SpreadsheetApp.newDataValidation().requireValueInList(["pending", "sending", "sent", "failed", "skipped"]));
     validation(file.getSheetByName("Products").getRange("P2:P"), SpreadsheetApp.newDataValidation().requireValueInList(["Draft", "Active", "Archived"]));
     validation(file.getSheetByName("Orders").getRange("O2:O"), SpreadsheetApp.newDataValidation().requireValueInList(["received", "confirmed", "packed", "shipped", "delivered", "cancelled", "returned"]));
-    validation(file.getSheetByName("Orders").getRange("N2:N"), SpreadsheetApp.newDataValidation().requireValueInList(["pending", "collected", "failed", "refunded"]));
+    validation(file.getSheetByName("Orders").getRange("N2:N"), SpreadsheetApp.newDataValidation().requireValueInList(["pending", "paid", "collected", "failed", "refunded"]));
     const settings = file.getSheetByName("Settings");
     if (settings.getLastRow() === 1) settings.getRange("A2:K2").setValues([[
       initialStoreName(props), "", "", "", 49, 999, false, false, "closed", "", false,

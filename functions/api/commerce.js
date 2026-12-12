@@ -56,13 +56,13 @@ export async function onRequest({ request, env, clientIp }) {
   const url = new URL(request.url);
   const action = url.searchParams.get("action") || "catalogue";
   if (env.BHUVAMART_ENABLE_COMMERCE !== "true" ||
-      (action === "order" && env.BHUVAMART_ENABLE_ORDER_SUBMISSION !== "true")) {
+      (["order", "payment-order", "payment-verify"].includes(action) && env.BHUVAMART_ENABLE_ORDER_SUBMISSION !== "true")) {
     return failure("NOT_FOUND", "Operation not available.", 404);
   }
   let input = {};
   if (method === "GET" && ["catalogue", "product", "health", "categories", "settings"].includes(action)) {
     input = action === "product" ? { identifier: url.searchParams.get("id")?.slice(0, 160) } : {};
-  } else if (method === "POST" && ["quote", "order", "coupon"].includes(action)) {
+  } else if (method === "POST" && ["quote", "order", "coupon", "payment-order", "payment-verify"].includes(action)) {
     if (request.headers.get("Origin") !== url.origin ||
         request.headers.get("Content-Type")?.split(";")[0] !== "application/json") {
       return failure("INVALID", "Invalid request origin or content type.", 403);

@@ -204,6 +204,7 @@ function updateOrder(input, ctx) {
   const notes = text(input.update?.notes ?? row[24] ?? "", 2000);
   versionCheck(row[25], input.update?.version);
   if (previous !== next && !FLOW[previous]?.includes(next)) fail("INVALID", "Invalid fulfilment transition.");
+  if (row[12] === "razorpay" && row[13] !== "paid" && ["Confirmed", "Packed", "Shipped", "Delivered"].includes(next)) fail("INVALID", "Confirm the online payment before fulfilling this order.");
   if (next === "Shipped" && (!tracking || !courier)) fail("INVALID", "Enter tracking and courier before shipping.");
   const fields = { 15: tracking, 17: ctx.now, 23: courier, 24: notes, 25: Number(row[25] || 0) + 1 };
   if (previous !== next) {
@@ -260,7 +261,7 @@ function saveCoupon(action, input, ctx) {
 function adminSettings(row = []) {
   return { storeName: row[0] || "BhuvaMart", businessName: row[14] || "", address: row[15] || "", logo: row[16] || "",
     email: row[1] || "", phone: row[2] || "", whatsapp: row[3] || "", shipping: row[4] ?? 49, freeShipping: row[5] ?? 999,
-    cod: row[6] === true, online: false, accepting: row[8] === "open", delivery: row[17] || "", shippingEnabled: row[18] !== false,
+    cod: row[6] === true, online: row[7] === true, accepting: row[8] === "open", delivery: row[17] || "", shippingEnabled: row[18] !== false,
     shippingPolicy: row[12] || "", returnPolicy: row[13] || "", privacyPolicy: row[11] || "",
     pixel: row[19] || "", ga4: row[20] || "", maintenance: row[21] === true, announcement: row[22] || "" };
 }
@@ -271,15 +272,17 @@ function saveSettings(input, ctx) {
   const pixel = text(settings.pixel, 20);
   const ga4 = text(settings.ga4, 32);
   if ((email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || (logo && !/^https:\/\/[^\s]+$/.test(logo)) ||
-      (pixel && !/^\d{5,20}$/.test(pixel)) || (ga4 && !/^G-[A-Z0-9]+$/.test(ga4)) || settings.online !== false) {
-    fail("INVALID", "Check the contact details and tracking IDs. Online payments are unavailable.");
+      (pixel && !/^\d{5,20}$/.test(pixel)) || (ga4 && !/^G-[A-Z0-9]+$/.test(ga4))) {
+    fail("INVALID", "Check the contact details and tracking IDs.");
   }
   const accepting = flag(settings.accepting);
   const cod = flag(settings.cod);
-  if (accepting && (!cod || !acceptsOrders(ctx.props))) fail("FORBIDDEN", "Order acceptance requires merchant approval.");
+  const online = flag(settings.online);
+  if (online && (!ctx.props.getProperty("RAZORPAY_KEY_ID") || !ctx.props.getProperty("RAZORPAY_KEY_SECRET"))) fail("INVALID", "Configure Razorpay API keys in Script Properties first.");
+  if (accepting && ((!cod && !online) || !acceptsOrders(ctx.props))) fail("FORBIDDEN", "Order acceptance requires merchant approval and a payment method.");
   ctx.patch("Settings", 0, {
     0: text(settings.storeName, 100, true), 1: email, 2: text(settings.phone, 25), 3: text(settings.whatsapp, 25),
-    4: rupees(settings.shipping), 5: rupees(settings.freeShipping), 6: cod, 7: false, 8: accepting ? "open" : "closed",
+    4: rupees(settings.shipping), 5: rupees(settings.freeShipping), 6: cod, 7: online, 8: accepting ? "open" : "closed",
     14: text(settings.businessName, 140), 15: text(settings.address, 300), 16: logo, 17: text(settings.delivery, 180),
     18: flag(settings.shippingEnabled), 19: pixel, 20: ga4, 21: flag(settings.maintenance), 22: text(settings.announcement, 300),
   });

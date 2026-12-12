@@ -3,17 +3,25 @@ import type { Result } from "./model";
 
 export const ToastContext = createContext<(message: string) => void>(() => {});
 export const useToast = () => useContext(ToastContext);
-export function useLoad<T>(request: () => Promise<Result<T>>, key = "") {
+export function useLoad<T>(request: () => Promise<Result<T>>, key = "", refreshEveryMs = 0) {
   const current = useRef(request);
   useEffect(() => { current.current = request; }, [request]);
   const [attempt, refresh] = useState(0);
   const [result, setResult] = useState<{ key: string; attempt: number; value: Result<T> }>();
   useEffect(() => {
     let active = true;
-    current.current().then(value => { if (active) setResult({ key, attempt, value }); })
-      .catch(() => { if (active) setResult({ key, attempt, value: { ok: false, error: { code: "unavailable", message: "The request failed. Try again." } } }); });
-    return () => { active = false; };
-  }, [key, attempt]);
+    let latest = 0;
+    const load = () => {
+      const version = ++latest;
+      current.current().then(value => { if (active && version === latest) setResult({ key, attempt, value }); })
+        .catch(() => { if (active && version === latest) setResult({ key, attempt, value: { ok: false, error: { code: "unavailable", message: "The request failed. Try again." } } }); });
+    };
+    const refreshVisible = () => { if (!document.hidden) load(); };
+    load();
+    const timer = refreshEveryMs > 0 ? window.setInterval(refreshVisible, refreshEveryMs) : undefined;
+    if (refreshEveryMs > 0) window.addEventListener("focus", refreshVisible);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", refreshVisible); };
+  }, [key, attempt, refreshEveryMs]);
   return { result: result?.key === key && result.attempt === attempt ? result.value : undefined, refresh: () => refresh(count => count + 1) };
 }
 export function csv(filename: string, rows: (string | number)[][]) {

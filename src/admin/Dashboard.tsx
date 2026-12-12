@@ -3,15 +3,15 @@ import { Link } from "react-router-dom";
 import { Badge, Field, Heading, Load, Panel, Table } from "./ui";
 import { csv, useLoad } from "./ui-state";
 import { money, orderTotal, readableDate, relativeDay, type Analytics, type Order } from "./model";
-import { services } from "./services";
+import { isLiveAdmin, services } from "./services";
 
 const colors = ["#d2a04a", "#71968b", "#536f95", "#82a5a0", "#337652", "#bd7373", "#aca9a1"];
 export function OrderTable({ orders, compact = false }: { orders: Order[]; compact?: boolean }) {
-  const labels = compact ? ["Order ID", "Customer", "Amount", "Payment", "Status"] : ["Order ID", "Order date", "Customer", "Total amount", "Payment method", "Payment status", "Fulfilment", "Actions"];
+  const labels = compact ? ["Order ID", "Customer", "Amount", "Payment method", "Payment status", "Status"] : ["Order ID", "Order date", "Customer", "Total amount", "Payment method", "Payment status", "Fulfilment", "Actions"];
   return <Table headings={labels} empty={!orders.length}>{orders.map(order => <tr key={order.id}>
     <td><Link to={"/admin/orders/" + order.id}>#{order.id}</Link></td>{!compact && <td>{readableDate(order.date)}</td>}
-    <td>{order.customer.name}</td><td>{money(orderTotal(order))}</td><td>{order.method}</td>
-    {!compact && <td><Badge>{order.payment}</Badge></td>}<td><Badge>{order.fulfilment}</Badge></td>
+    <td>{order.customer.name}</td><td>{money(orderTotal(order))}</td><td>{isLiveAdmin && order.method === "Online" ? "Razorpay" : order.method}</td>
+    <td><Badge>{order.payment}</Badge></td><td><Badge>{order.fulfilment}</Badge></td>
     {!compact && <td><Link to={"/admin/orders/" + order.id}>View<span className="sr-only"> #{order.id}</span></Link></td>}
   </tr>)}</Table>;
 }
@@ -51,10 +51,10 @@ export function Dashboard({ analytics = false }: { analytics?: boolean }) {
   const [from, setFrom] = useState(relativeDay(-29));
   const [to, setTo] = useState(relativeDay(0));
   const range = period === "custom" ? { from, to } : { from: relativeDay(1 - Number(period)), to: relativeDay(0) };
-  const state = useLoad(() => services.analytics.get(range), range.from + "/" + range.to);
+  const state = useLoad(() => services.analytics.get(range), range.from + "/" + range.to, isLiveAdmin ? 30000 : 0);
   return <>
     <Heading title={analytics ? "Analytics" : "Overview"} description={analytics ? "Track sales, order volume and payment activity." : "Here’s what’s happening with your store."}>
-      <div className="ad-actions"><select aria-label="Date range" value={period} onChange={event => setPeriod(event.target.value)}><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="custom">Custom range</option></select></div>
+      <div className="ad-actions"><button onClick={state.refresh}>Refresh</button><select aria-label="Date range" value={period} onChange={event => setPeriod(event.target.value)}><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="custom">Custom range</option></select></div>
     </Heading>
     {period === "custom" && <div className="ad-actions ad-dates"><Field label="Start date"><input type="date" value={from} onChange={event => setFrom(event.target.value)}/></Field><Field label="End date"><input type="date" value={to} onChange={event => setTo(event.target.value)}/></Field></div>}
     <Load state={state}>{data => <>

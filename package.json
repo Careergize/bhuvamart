@@ -13,6 +13,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test:backend": "node --test tests/open-access.test.mjs",
+    "test:payments": "node --test tests/razorpay.test.mjs",
     "test:e2e": "playwright test",
     "dev:demo": "vite"
   },

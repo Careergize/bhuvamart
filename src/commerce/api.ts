@@ -30,7 +30,7 @@ export interface Catalogue {
   storefront?: StorefrontContent;
   categories?: Category[]; bestsellers?: string[]; newArrivals?: string[];
   products: Product[];
-  settings: { name: string; email: string; phone: string; whatsapp: string; open: boolean; cod: boolean;
+  settings: { name: string; email: string; phone: string; whatsapp: string; open: boolean; cod: boolean; online?: boolean;
     privacy?: string; delivery?: string; returns?: string; logo?: string; announcement?: string; deliveryText?: string };
 }
 
@@ -38,7 +38,13 @@ export interface CartLine { productId: string; quantity: number }
 export interface QuoteItem extends CartLine { sku: string; name: string; unitPrice: number }
 export interface ReceiptTotals { subtotal: number; shipping: number; discount?: number; total: number; items: QuoteItem[] }
 export interface Quote extends ReceiptTotals { token: string; couponCode?: string }
-export interface Receipt extends ReceiptTotals { orderId: string; paymentMethod: "cod"; paymentStatus: "pending"; codPurchase: boolean }
+export interface Receipt extends ReceiptTotals { orderId: string; paymentMethod: "cod" | "razorpay"; paymentStatus: "pending" | "paid"; codPurchase: boolean }
+export interface PaymentOrder { keyId: string; razorpayOrderId: string; orderId: string; amount: number; currency: "INR" }
+export function isPaymentOrder(data: unknown): data is PaymentOrder | { receipt: Receipt } {
+  return record(data) && (isReceipt(data.receipt) || typeof data.keyId === "string" &&
+    typeof data.razorpayOrderId === "string" && /^order_[a-zA-Z0-9]+$/.test(data.razorpayOrderId) &&
+    typeof data.orderId === "string" && Number.isSafeInteger(data.amount) && Number(data.amount) > 0 && data.currency === "INR");
+}
 
 class CommerceError extends Error {
   readonly status: number;
@@ -52,7 +58,7 @@ class CommerceError extends Error {
 }
 
 export async function commerceRequest<T>(
-  action: "catalogue" | "quote" | "coupon" | "order",
+  action: "catalogue" | "quote" | "coupon" | "order" | "payment-order" | "payment-verify",
   validate: (data: unknown) => data is T,
   input?: object,
   signal?: AbortSignal,
@@ -104,5 +110,5 @@ export function isQuote(data: unknown): data is Quote {
 
 export function isReceipt(data: unknown): data is Receipt {
   return record(data) && typeof data.orderId === "string" && !!data.orderId &&
-    data.paymentMethod === "cod" && data.paymentStatus === "pending" && isTotals(data);
+    (data.paymentMethod === "cod" && data.paymentStatus === "pending" || data.paymentMethod === "razorpay" && data.paymentStatus === "paid") && isTotals(data);
 }
