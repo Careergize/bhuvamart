@@ -33,6 +33,11 @@ test("production checkout uses server totals and retries the same submission aft
   await page.goto(origin);
   await page.getByRole("heading", { name: product.name }).click();
   await page.getByRole("button", { name: "Add to Cart", exact: true }).first().click();
+  await page.goto(origin + "/cart");
+  const summary = page.getByRole("definition");
+  await expect(summary.filter({ hasText: "₹125.00" })).toBeVisible();
+  await expect(summary.filter({ hasText: "₹50.00" })).toBeVisible();
+  await expect(summary.filter({ hasText: "₹175.00" })).toBeVisible();
   await page.goto(origin + "/checkout");
   await page.getByRole("button", { name: "Review cart total" }).click();
   await expect(page.getByText("Total ₹175.00", { exact: true })).toBeVisible();

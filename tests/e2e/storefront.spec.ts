@@ -14,7 +14,7 @@ test("development fixture storefront browses, retains cart and opens local check
   await page.getByRole("button", { name: "Add to Cart", exact: true }).first().click();
   await page.goto(demo + "/cart");
   await expect(page.getByText("Heavyweight Boxy Cotton Tee", { exact: true }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Proceed to Checkout" }).click();
+  await page.getByRole("button", { name: "Place Order", exact: true }).click();
   await expect(page).toHaveURL(/\/checkout$/);
   for (const method of [/Cash on Delivery/, /UPI/, /Credit.*Debit/, /Net\s?banking/i]) {
     await expect(page.getByText(method).filter({ visible: true }).first()).toBeVisible();

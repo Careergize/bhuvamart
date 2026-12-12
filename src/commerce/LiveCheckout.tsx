@@ -45,7 +45,6 @@ export function LiveCheckout() {
   const { data, loading } = useCatalogue();
   const navigate = useNavigate();
   const [quote, setQuote] = useState<Quote>();
-  const [coupon, setCoupon] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(false);
@@ -59,15 +58,14 @@ export function LiveCheckout() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inflight.current || !items.length || items.length !== cart.length) return;
+    if (inflight.current || !canOrder || !items.length || items.length !== cart.length) return;
     const form = new FormData(event.currentTarget);
     inflight.current = true;
     setBusy(true);
     setError("");
     try {
       if (!currentQuote && !submission.current) {
-        const input = { items, ...(coupon.trim() && { couponCode: coupon.trim() }) };
-        setQuote(await commerceRequest(coupon.trim() ? "coupon" : "quote", isQuote, input));
+        setQuote(await commerceRequest("quote", isQuote, { items }));
         setQuotedCart(cartSignature);
         return;
       }
@@ -109,11 +107,8 @@ export function LiveCheckout() {
     {loading ? <p role="status">Loading checkout…</p> : !cart.length ? <p>Your cart is empty.</p>
       : !data ? <p role="alert">Checkout is temporarily unavailable.</p>
       : items.length !== cart.length ? <p role="alert">Remove unavailable items from your bag before continuing.</p>
+      : !canOrder ? <p role="status">We’re not accepting orders right now. Please try again later.</p>
       : <form onSubmit={submit} className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6">
-        <label className="block text-sm font-semibold">Coupon code
-          <input className="ml-3 rounded-xl border border-slate-300 p-2" value={coupon} maxLength={32}
-            disabled={busy || retry} onChange={event => { setCoupon(event.target.value); setQuote(undefined); }} />
-        </label>
         {currentQuote && <Totals data={currentQuote} />}
         {currentQuote && canOrder && <>
           <h2 className="font-bold">Cash on delivery</h2>
@@ -124,7 +119,6 @@ export function LiveCheckout() {
             </label>)}
           </fieldset>
         </>}
-        {!canOrder && <p>Order submission is currently closed.</p>}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <button className={button} disabled={busy || (!!currentQuote && !canOrder)}>
           {busy ? "Please wait…" : retry ? "Retry order confirmation" : currentQuote ? "Place COD order" : "Review cart total"}

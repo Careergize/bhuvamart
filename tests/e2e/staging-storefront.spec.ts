@@ -46,7 +46,7 @@ test("staging catalogue drives search, categories, price refresh and browser-loc
     await page.getByRole("button", { name: "Add to Cart", exact: true }).first().click();
     await page.goto(origin + "/cart");
     await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
-    await page.getByRole("button", { name: "Proceed to Checkout" }).click();
+    await page.getByRole("button", { name: "Place Order", exact: true }).click();
     await page.getByRole("button", { name: /Place Order/ }).click();
     await expect(page).toHaveURL(/\/order-success$/);
     expect(calls.length).toBeGreaterThan(0);
