@@ -13,6 +13,7 @@ import { OrdersPage } from "./pages/OrdersPage";
 import { WishlistPage } from "./pages/WishlistPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { MobileBottomNav } from "./components/MobileBottomNav";
+import { WhatsAppEnquiry } from "./components/WhatsAppEnquiry";
 import { StagingCatalogue } from "./commerce/StagingCatalogue";
 import { liveStorefrontEnabled } from "./commerce/useCatalogue";
 import { LiveCheckout, LiveOrderConfirmation } from "./commerce/LiveCheckout";
@@ -49,6 +50,7 @@ function Layout({ children }: { children: ReactNode }) {
       <main className="flex-1 pb-16 md:pb-0">{children}</main>
       <Footer />
       <MobileBottomNav />
+      <WhatsAppEnquiry />
     </div>
   );
 }
