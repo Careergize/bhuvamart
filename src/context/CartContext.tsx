@@ -7,6 +7,7 @@ import {
 import type { Product, Order } from "../types";
 import { mockProducts } from "../data/mockProducts";
 import { liveStorefrontEnabled, stagingPreviewEnabled } from "../commerce/useCatalogue";
+import { trackMeta } from "../commerce/meta-pixel";
 
 export interface CartItemType {
   itemKey: string;
@@ -243,6 +244,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     size: string | null = null,
     quantity: number = 1
   ) => {
+    if (liveStorefrontEnabled && product.backendId) trackMeta("AddToCart", {
+      content_ids: [product.backendId], content_type: "product", currency: "INR",
+      value: product.price * quantity, contents: [{ id: product.backendId, quantity, item_price: product.price }],
+    });
     const chosenSize = size || (product.sizes && product.sizes[0]) || "Free Size";
     const itemKey = `${product.id}-${chosenSize}`;
 

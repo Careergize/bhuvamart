@@ -17,6 +17,7 @@ import { WhatsAppEnquiry } from "./components/WhatsAppEnquiry";
 import { StagingCatalogue } from "./commerce/StagingCatalogue";
 import { liveStorefrontEnabled } from "./commerce/useCatalogue";
 import { LiveCheckout, LiveOrderConfirmation } from "./commerce/LiveCheckout";
+import { MarketingTracking } from "./commerce/MarketingTracking";
 
 function GuestAccount() {
   return <section className="mx-auto max-w-7xl p-6"><h1>Guest checkout</h1>
@@ -89,7 +90,7 @@ export function App() {
     <CartProvider>
       <BrowserRouter>
         <ScrollToTop />
-        <StagingCatalogue><Layout>
+        <StagingCatalogue><MarketingTracking /><Layout>
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/product/:id" element={<ProductDetailsPage />} />

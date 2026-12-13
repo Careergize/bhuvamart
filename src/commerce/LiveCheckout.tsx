@@ -5,6 +5,7 @@ import { useCart } from "../context/useCart";
 import { commerceRequest, isPaymentOrder, isQuote, isReceipt, type Quote, type ReceiptTotals } from "./api";
 import { loadRazorpay, openRazorpay, type RazorpayResult } from "./razorpay";
 import { useCatalogue } from "./useCatalogue";
+import { trackMeta } from "./meta-pixel";
 
 const fields = [
   { name: "name", label: "Full name", autoComplete: "name", maxLength: 100 },
@@ -66,6 +67,20 @@ export function LiveCheckout({ embedded = false, onPaymentOpen, onPaymentClose }
   const currentQuote = quotedCart === cartSignature ? quote : undefined;
   const canOrder = data?.settings.open && (data.settings.cod || data.settings.online) && data.orderSubmissionEnabled;
   const selectedMethod = data?.settings.online ? data.settings.cod ? method : "razorpay" : "cod";
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    function trackCheckout() {
+      const lines: { productId: string; quantity: number }[] = JSON.parse(cartSignature);
+      if (!data || !lines.length || checkoutTracked.current) return;
+      checkoutTracked.current = trackMeta("InitiateCheckout", {
+        currency: "INR", value: cartTotal, content_type: "product",
+        content_ids: lines.map(item => item.productId), num_items: lines.reduce((sum, item) => sum + item.quantity, 0),
+      });
+    }
+    trackCheckout();
+    window.addEventListener("bhuvamart:marketing-consent", trackCheckout);
+    return () => window.removeEventListener("bhuvamart:marketing-consent", trackCheckout);
+  }, [data, cartSignature, cartTotal]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

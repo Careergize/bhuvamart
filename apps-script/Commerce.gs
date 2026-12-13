@@ -323,7 +323,7 @@ function operate(action, input, services, clientKey) {
       storefront: publicStorefrontContent(rows.Settings[0], products, categories || []),
       products: products.map(({ row, stock, rawStock, threshold, version, ...product }) => ({ ...product, available: stock > 0 })),
       settings: { name: settings.name, email: settings.email, phone: settings.phone, whatsapp: settings.whatsapp,
-        open: settings.open, cod: settings.cod,
+        open: settings.open, cod: settings.cod, pixel: String(rows.Settings[0]?.[19] || ""),
         online: settings.online && !!services.razorpayEnabled,
         privacy: settings.privacy, delivery: settings.delivery, returns: settings.returns,
         announcement: settings.announcement, deliveryText: settings.deliveryText, logo: storeHttps(rows.Settings[0]?.[16]) },

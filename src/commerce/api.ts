@@ -31,7 +31,7 @@ export interface Catalogue {
   categories?: Category[]; bestsellers?: string[]; newArrivals?: string[];
   products: Product[];
   settings: { name: string; email: string; phone: string; whatsapp: string; open: boolean; cod: boolean; online?: boolean;
-    privacy?: string; delivery?: string; returns?: string; logo?: string; announcement?: string; deliveryText?: string };
+    privacy?: string; delivery?: string; returns?: string; logo?: string; announcement?: string; deliveryText?: string; pixel?: string };
 }
 
 export interface CartLine { productId: string; quantity: number }
