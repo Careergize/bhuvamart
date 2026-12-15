@@ -13,7 +13,10 @@ export interface Product {
   seoTitle: string; seoDescription: string; status: Publication; updated: string; version?: number;
 }
 export interface Contact { id: string; name: string; email: string; phone: string }
+export interface OrderDelivery { name: string; phone: string; email: string; address: string; city: string; state: string; pincode: string }
+export interface OrderUpdate extends Pick<Order, "notes" | "tracking" | "courier" | "fulfilment" | "version"> { restoreStock?: boolean; delivery?: OrderDelivery; items?: Order["items"]; shipping?: number; discount?: number }
 export interface Order {
+  archivedAt?: string; delivery?: OrderDelivery;
   id: string; date: string; customer: Contact; address: string;
   items: { productId: string; name: string; quantity: number; price: number }[];
   discount?: number; total?: number; version?: number;
@@ -49,13 +52,15 @@ export interface ProductService {
   archive(id: string): Promise<Result<Product>>;
   duplicate(id: string): Promise<Result<Product>>;
 }
-export interface OrderQuery extends PageRequest { fulfilment?: Fulfilment; payment?: Payment }
+export interface OrderQuery extends PageRequest { fulfilment?: Fulfilment; payment?: Payment; deleted?: boolean }
 export interface OrderService {
   list(request?: OrderQuery): Promise<Result<Page<Order>>>;
   export(request?: OrderQuery): Promise<Result<Order[]>>;
   get(id: string): Promise<Result<Order>>;
   recordCod?(input: { id: string; version: number; status: "Paid" | "Refunded"; amountPaise: number; evidence: string }): Promise<Result<unknown>>;
-  update(id: string, update: Pick<Order, "notes" | "tracking" | "courier" | "fulfilment" | "version"> & { restoreStock?: boolean }): Promise<Result<Order>>;
+  archive(id: string, version: number): Promise<Result<{id: string; archived: boolean}>>;
+  restore(id: string, version: number): Promise<Result<{id: string; archived: boolean}>>;
+  update(id: string, update: OrderUpdate): Promise<Result<Order>>;
 }
 export interface InventoryService {
   list(): Promise<Result<{ products: Product[]; movements: Movement[] }>>;

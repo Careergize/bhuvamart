@@ -1,7 +1,7 @@
 const SCHEMA_VERSION = "2";
 const EXTRA_COLUMNS = {
   Products: "publication reserved low_threshold weight dimensions seo_title seo_description version catalogue_details",
-  Orders: "customer_id coupon_id discount courier notes version",
+  Orders: "customer_id coupon_id discount courier notes version archived_at",
   Inventory_Logs: "notes",
   Audit_Logs: "actor",
   Settings: "business_name business_address logo delivery_text shipping_enabled pixel_id ga4_id maintenance announcement storefront_content",
@@ -43,7 +43,7 @@ function setupDatabase() {
     const version = props.getProperty("SCHEMA_VERSION");
     if (version && !["1", SCHEMA_VERSION].includes(version)) throw new Error("Unsupported database version.");
     if (props.getProperty("UNCERTAIN_ORDER")) throw new Error("Reconcile the pending write before setup.");
-    const legacyWidths = { Products: [15, 23], Settings: [14, 23], Categories: [5, 6] };
+    const legacyWidths = { Orders: [20, 26], Products: [15, 23], Settings: [14, 23], Categories: [5, 6] };
     for (const name of names) {
       const sheet = file.getSheetByName(name);
       if (!sheet || !sheet.getLastRow()) continue;

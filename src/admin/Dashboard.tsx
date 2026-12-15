@@ -12,7 +12,7 @@ export function OrderTable({ orders, compact = false }: { orders: Order[]; compa
     <td><Link to={"/admin/orders/" + order.id}>#{order.id}</Link></td>{!compact && <td>{readableDate(order.date)}</td>}
     <td>{order.customer.name}</td><td>{money(orderTotal(order))}</td><td>{isLiveAdmin && order.method === "Online" ? "Razorpay" : order.method}</td>
     <td><Badge>{order.payment}</Badge></td><td><Badge>{order.fulfilment}</Badge></td>
-    {!compact && <td><Link to={"/admin/orders/" + order.id}>View<span className="sr-only"> #{order.id}</span></Link></td>}
+    {!compact && <td><Link to={"/admin/orders/" + order.id}>{order.archivedAt ? "View / Restore" : "View / Edit"}<span className="sr-only"> #{order.id}</span></Link></td>}
   </tr>)}</Table>;
 }
 function Trend({ data, analytics }: { data: Analytics; analytics: boolean }) {

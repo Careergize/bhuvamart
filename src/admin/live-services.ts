@@ -84,7 +84,9 @@ export const liveServices: {
     export: input => adminRequest("exportOrders", input),
     get: id => adminRequest("getOrder", { id }),
     recordCod: input => adminRequest("recordCodPayment", input, true),
-    update: (id, update) => adminRequest("updateOrderStatus", { id, update, restoreStock: update.restoreStock }, true),
+    archive: (id, version) => adminRequest("archiveOrder", { id, version }, true),
+    restore: (id, version) => adminRequest("restoreOrder", { id, version }, true),
+    update: (id, update) => adminRequest("updateOrderDetails", { id, update, restoreStock: update.restoreStock }, true),
   },
   inventory: {
     list: () => adminRequest("getInventory"),

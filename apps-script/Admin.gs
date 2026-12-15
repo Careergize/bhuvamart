@@ -1,11 +1,11 @@
 const ADMIN_ACTIONS = [
   "adminSession", "listAdminProducts", "getAdminProduct", "createProduct", "updateProduct", "archiveProduct",
   "publishProduct", "duplicateProduct", "listAdminCategories", "createCategory", "updateCategory", "listOrders", "exportOrders", "getOrder",
-  "updateOrderStatus", "updateTrackingDetails", "getInventory", "adjustStock", "getInventoryLogs", "listCustomers",
+  "updateOrderStatus", "updateTrackingDetails", "updateOrderDetails", "archiveOrder", "restoreOrder", "getInventory", "adjustStock", "getInventoryLogs", "listCustomers",
   "getCustomer", "listCoupons", "createCoupon", "updateCoupon", "archiveCoupon", "getDashboardMetrics", "getSalesReport",
   "getSettings", "updateSettings", "getStorefrontSettings", "updateStorefrontSettings", "recordCodPayment", "archiveCategory", "createBanner", "updateBanner", "archiveBanner", "updateHomepageSections", "listAuditLogs",
 ];
-const WRITE_ACTIONS = new Set(ADMIN_ACTIONS.filter(action => /^(create|update|archive|publish|duplicate|adjust|record)/.test(action)));
+const WRITE_ACTIONS = new Set(ADMIN_ACTIONS.filter(action => /^(create|update|archive|publish|duplicate|adjust|record|restore)/.test(action)));
 const FLOW = {
   Pending: ["Confirmed", "Cancelled"], Confirmed: ["Packed", "Cancelled"], Packed: ["Shipped", "Cancelled"],
   Shipped: ["Delivered", "Returned"], Delivered: ["Returned"], Cancelled: [], Returned: [],
@@ -190,6 +190,7 @@ function orderRecords(rows) {
   }
   return rows.Orders.map(row => ({
     id: row[0], date: row[16], customer: { id: row[20] || "legacy-" + row[3], name: row[2], phone: row[3], email: row[4] || "" },
+    archivedAt: row[26] || "", delivery: { name: row[2], phone: row[3], email: row[4] || "", address: row[5], city: row[6], state: row[7], pincode: row[8] },
     address: row.slice(5, 9).filter(Boolean).join(", "), items: items.get(row[0]) || [], shipping: row[10],
     discount: row[22] || 0, total: row[11], method: row[12] === "cod" ? "COD" : "Online", payment: paymentStatus(row[13]),
     fulfilment: orderStatus(row[14]), notes: row[24] || "", tracking: row[15] || "", courier: row[23] || "", version: row[25] || 0,
@@ -198,6 +199,7 @@ function orderRecords(rows) {
 }
 function updateOrder(input, ctx) {
   const { row, index } = lookup(ctx.rows.Orders, input.id);
+  if (row[26]) fail("INVALID", "Restore this deleted order before editing it.");
   const previous = orderStatus(row[14]);
   const next = input.update?.fulfilment ?? previous;
   const tracking = text(input.update?.tracking ?? row[15] ?? "", 120);
@@ -406,6 +408,8 @@ function dispatchAdmin(action, input, ctx) {
     if (action === "updateTrackingDetails" && input.update?.fulfilment !== undefined) fail("INVALID", "Use the fulfilment operation.");
     return updateOrder(input, ctx);
   }
+  if (action === "updateOrderDetails") return editOrderDetails(input, ctx);
+  if (action === "archiveOrder" || action === "restoreOrder") return archiveAdminOrder(input, ctx, action === "restoreOrder");
   const orders = orderRecords(rows);
   if (action === "getOrder") {
     const order = orders.find(item => item.id === input.id);
@@ -413,7 +417,7 @@ function dispatchAdmin(action, input, ctx) {
     return order;
   }
   if (action === "listOrders" || action === "exportOrders") {
-    const filtered = orders.filter(order => searchRecords(input.search, order.id, order.customer.name, order.customer.email, order.customer.phone)
+    const filtered = orders.filter(order => Boolean(order.archivedAt) === (input.deleted === true) && searchRecords(input.search, order.id, order.customer.name, order.customer.email, order.customer.phone)
       && (!input.fulfilment || order.fulfilment === input.fulfilment) && (!input.payment || order.payment === input.payment));
     if (action === "exportOrders" && filtered.length > 1000) fail("INVALID", "Narrow your filters to export up to 1,000 orders.");
     return action === "exportOrders" ? filtered : pagination(filtered, input);
@@ -438,7 +442,7 @@ function runAdmin(action, input, actor, props, services, role) {
     if (action === "updateCategory") names.push("Products");
     if (/Settings|Banner|Homepage/.test(action)) names.push("Settings");
     if (/Order|Tracking|Customer|Metrics|Report/.test(action)) names.push("Orders", "Order_Items", "Order_Timeline");
-    if (/Inventory|Stock/.test(action)) names.push("Inventory_Logs");
+    if (/Inventory|Stock/.test(action) || /^update(Order|Tracking)/.test(action)) names.push("Inventory_Logs");
     if (action === "listAuditLogs") names.push("Audit_Logs");
     if (action === "recordCodPayment") names.push("Orders", "Payments");
     if (writes) names.push("Write_Receipts");
@@ -476,7 +480,7 @@ function runAdmin(action, input, actor, props, services, role) {
     }
     if (services.pending()) fail("RETRY", "Writes are paused pending reconciliation.");
     const result = dispatchAdmin(action, input, ctx);
-    const saved = action === "updateOrderStatus" || action === "updateTrackingDetails" ? { receipt: "order", id: result.id } : result;
+    const saved = ["updateOrderStatus", "updateTrackingDetails", "updateOrderDetails"].includes(action) ? { receipt: "order", id: result.id } : result;
     ctx.append("Write_Receipts", [key, actor, action, hash, JSON.stringify(saved), ctx.now]);
     ctx.append("Audit_Logs", [key, action, "committed", ctx.now, "", actor]);
     services.setPending(key, "Write_Receipts");

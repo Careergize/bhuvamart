@@ -43,7 +43,7 @@ function saveProduct(product: Product) {
   return success(record);
 }
 function filteredOrders(query: OrderQuery = {}) {
-  return orders.filter(order => matches(query.search, order.id, order.customer.name, order.customer.email, order.customer.phone)
+  return orders.filter(order => Boolean(order.archivedAt) === (query.deleted === true) && matches(query.search, order.id, order.customer.name, order.customer.email, order.customer.phone)
     && (!query.fulfilment || order.fulfilment === query.fulfilment) && (!query.payment || order.payment === query.payment));
 }
 function customers() {
@@ -83,6 +83,20 @@ export const demoServices: {
     list: query => success(page(filteredOrders(query), query)),
     export: query => success(filteredOrders(query)),
     get: id => find(orders.find(order => order.id === id)),
+    archive(id, version) {
+      const order = orders.find(item => item.id === id);
+      if (!order) return find();
+      if ((order.version || 0) !== version) return failure("conflict", "Refresh this order and try again.");
+      order.archivedAt = now(); order.version = version + 1;
+      return success({id, archived: true});
+    },
+    restore(id, version) {
+      const order = orders.find(item => item.id === id);
+      if (!order) return find();
+      if ((order.version || 0) !== version) return failure("conflict", "Refresh this order and try again.");
+      order.archivedAt = ""; order.version = version + 1;
+      return success({id, archived: false});
+    },
     update(id, update) {
       const order = orders.find(item => item.id === id);
       if (!order) return find<Order>();
@@ -91,7 +105,10 @@ export const demoServices: {
         if (update.fulfilment === "Shipped" && (!update.tracking.trim() || !update.courier.trim())) return failure("validation", "Enter a tracking number and courier before shipping.");
         order.timeline.push({ status: update.fulfilment, date: now() });
       }
-      Object.assign(order, update);
+      if (order.archivedAt) return failure("validation", "Restore this order before editing.");
+      if (update.delivery) { Object.assign(order.customer, update.delivery); order.address = [update.delivery.address, update.delivery.city, update.delivery.state, update.delivery.pincode].join(", "); }
+      Object.assign(order, update, {version: (order.version || 0) + 1});
+      order.total = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0) + order.shipping - (order.discount || 0);
       return success(order);
     },
   },

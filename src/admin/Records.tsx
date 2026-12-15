@@ -1,10 +1,11 @@
+import { OrderEditorFields } from "./OrderEditorFields";
 import { useAdminProfile } from "./auth-profile";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Image as ImageIcon } from "lucide-react";
 import { CatalogueFields } from "./Catalogue";
 import { OrderTable } from "./Dashboard";
-import { blankProduct, money, orderTotal, payments, readableDate, statuses, subtotal, transitions, type Fulfilment, type Order, type Payment, type Product } from "./model";
+import { blankProduct, money, orderTotal, payments, readableDate, statuses, subtotal, transitions, type Fulfilment, type Order, type OrderUpdate, type Payment, type Product } from "./model";
 import { isLiveAdmin, isLocalStaging, services, validImage } from "./services";
 import { Badge, Confirm, ErrorText, Field, Heading, Load, Pager, Panel, Table } from "./ui";
 import { csv, useLoad, useToast } from "./ui-state";
@@ -14,9 +15,10 @@ export function Orders() {
   const [search, setSearch] = useState("");
   const [fulfilment, setFulfilment] = useState<Fulfilment | "">("");
   const [payment, setPayment] = useState<Payment | "">("");
+  const [deleted, setDeleted] = useState(false);
   const [page, setPage] = useState(1);
   const toast = useToast();
-  const query = { search, fulfilment: fulfilment || undefined, payment: payment || undefined, page };
+  const query = { search, deleted, fulfilment: fulfilment || undefined, payment: payment || undefined, page };
   const state = useLoad(() => services.orders.list(query), JSON.stringify(query), isLiveAdmin ? 30000 : 0);
   async function exportOrders() {
     const result = await services.orders.export(query);
@@ -24,36 +26,63 @@ export function Orders() {
     csv("bhuvamart-orders.csv", [["Order ID", "Date", "Customer", "Total", "Payment method", "Payment status", "Fulfilment"], ...result.data.map(order => [order.id, order.date, order.customer.name, orderTotal(order), order.method, order.payment, order.fulfilment])]);
   }
   return <><Heading title="Orders" description="Razorpay and cash-on-delivery orders. Updates every 30 seconds while this page is open."><button onClick={state.refresh}>Refresh orders</button>{!staff && <button onClick={exportOrders}>Export CSV</button>}</Heading>
-    <Panel><div className="ad-toolbar"><input aria-label="Search orders" placeholder="Search orders" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }}/>
+    <Panel><div className="ad-toolbar"><label><input type="checkbox" checked={deleted} onChange={event => { setDeleted(event.target.checked); setPage(1); }}/> Show deleted orders</label><input aria-label="Search orders" placeholder="Search orders" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }}/>
       <select aria-label="Fulfilment status" value={fulfilment} onChange={event => { setFulfilment(event.target.value as Fulfilment | ""); setPage(1); }}><option value="">All fulfilment statuses</option>{statuses.map(status => <option key={status}>{status}</option>)}</select>
       <select aria-label="Payment status" value={payment} onChange={event => { setPayment(event.target.value as Payment | ""); setPage(1); }}><option value="">All payment statuses</option>{payments.map(status => <option key={status}>{status}</option>)}</select>
     </div><Load state={state}>{data => <><OrderTable orders={data.items}/><Pager data={data} change={setPage}/></>}</Load></Panel>
   </>;
 }
 function OrderForm({ order, saved }: { order: Order; saved: () => void }) {
-  const [form, setForm] = useState({ notes: order.notes, tracking: order.tracking, courier: order.courier, fulfilment: order.fulfilment, version: order.version, restoreStock: false });
+  const [form, setForm] = useState<OrderUpdate>({ notes: order.notes, tracking: order.tracking, courier: order.courier, fulfilment: order.fulfilment, version: order.version, restoreStock: false,
+    delivery: order.delivery || { ...order.customer, address: order.address, city: "", state: "", pincode: "" }, items: order.items.map(item => ({ ...item })), shipping: order.shipping, discount: order.discount || 0 });
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [pending, setPending] = useState(false);
   const toast = useToast();
   async function save() {
     setConfirm(false);
+    if (pending) return;
+    setPending(true);
     const result = await services.orders.update(order.id, form);
+    setPending(false);
     if (result.ok === false) return setError(result.error.message);
     toast("Order updated");
     saved();
   }
-  return <Panel title="Manage fulfilment"><form className="ad-form" onSubmit={event => {
+  return <Panel title="Edit order"><form className="ad-form" onSubmit={event => {
     event.preventDefault();
-    if (form.fulfilment === order.fulfilment) void save();
-    else setConfirm(true);
+    setConfirm(true);
   }}>
+    <fieldset disabled={pending} className="ad-form">
+    <OrderEditorFields order={order} form={form} change={setForm}/>
     <Field label="Fulfilment status"><select value={form.fulfilment} onChange={event => setForm({ ...form, fulfilment: event.target.value as Fulfilment })}>{[order.fulfilment, ...transitions[order.fulfilment]].map(status => <option key={status}>{status}</option>)}</select></Field>
     {isLiveAdmin && form.fulfilment === "Returned" && order.fulfilment !== "Returned" && <label className="ad-check"><input type="checkbox" checked={form.restoreStock} onChange={event => setForm({ ...form, restoreStock: event.target.checked })}/>Restock items physically received</label>}
     <Field label="Courier name"><input value={form.courier} onChange={event => setForm({ ...form, courier: event.target.value })}/></Field>
     <Field label="Tracking number"><input value={form.tracking} onChange={event => setForm({ ...form, tracking: event.target.value })}/></Field>
     <Field label="Internal notes"><textarea value={form.notes} onChange={event => setForm({ ...form, notes: event.target.value })}/></Field>
-    <ErrorText message={error}/><div><button className="ad-primary">Save order</button></div>
-  </form>{confirm && <Confirm question={"Change fulfilment to " + form.fulfilment + "?"} action={save} close={() => setConfirm(false)}/>}</Panel>;
+    <ErrorText message={error}/><div><button className="ad-primary" disabled={pending}>{pending ? "Saving…" : "Save order"}</button></div></fieldset>
+  </form>{confirm && <Confirm question={"Save changes to order #" + order.id + "? Quantities update stock automatically."} action={save} close={() => setConfirm(false)}/>}</Panel>;
+}
+function OrderDeletion({ order, saved }: { order: Order; saved: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const navigate = useNavigate();
+  const toast = useToast();
+  async function submit() {
+    if (pending) return;
+    setConfirm(false); setPending(true); setError("");
+    const result = await services.orders[order.archivedAt ? "restore" : "archive"](order.id, order.version || 0);
+    setPending(false);
+    if (result.ok === false) return setError(result.error.message);
+    toast(order.archivedAt ? "Order restored" : "Order moved to Deleted orders");
+    if (order.archivedAt) saved(); else navigate("/admin/orders");
+  }
+  return <Panel title={order.archivedAt ? "Restore order" : "Delete order"}><div className="ad-form">
+    <p>Deleted orders can be restored from the order list. Deleting an order does not cancel delivery, refund payment, or change stock.</p>
+    <ErrorText message={error}/><button disabled={pending} onClick={() => setConfirm(true)}>{pending ? "Saving…" : order.archivedAt ? "Restore order" : "Delete order"}</button>
+    {confirm && <Confirm question={order.archivedAt ? "Restore this order?" : "Move this order to Deleted orders? Payments, delivery and stock stay unchanged."} action={submit} close={() => setConfirm(false)}/>}
+  </div></Panel>;
 }
 function CodReconciliation({ order, saved }: { order: Order; saved: () => void }) {
   const [evidence, setEvidence] = useState("");
@@ -91,9 +120,10 @@ export function OrderDetail() {
     <Load state={state}>{order => <div className="ad-split">
       <div className="ad-stack"><Panel title="Ordered products"><Table headings={["Product", "Quantity", "Unit price"]}>{order.items.map(item => <tr key={item.productId}><td>{item.name}</td><td>{item.quantity}</td><td>{money(item.price)}</td></tr>)}</Table>
         <dl className="ad-details"><dt>Subtotal</dt><dd>{money(subtotal(order))}</dd><dt>Shipping</dt><dd>{money(order.shipping)}</dd>{Boolean(order.discount) && <><dt>Discount</dt><dd>{money(order.discount ?? 0)}</dd></>}<dt>Total</dt><dd>{money(orderTotal(order))}</dd><dt>Payment</dt><dd>{isLiveAdmin && order.method === "Online" ? "Razorpay" : order.method} · <Badge>{order.payment}</Badge></dd></dl>
-      </Panel>{isLocalStaging ? <Panel title="Fulfilment"><p>{order.fulfilment} · Read-only in local staging</p></Panel> : <OrderForm order={order} saved={state.refresh}/>}
-      {isLiveAdmin && !isLocalStaging && <CodReconciliation order={order} saved={state.refresh}/>}</div>
+      </Panel>{order.archivedAt ? <Panel title="Deleted order"><p>This order is in Deleted orders. Restore it to make changes.</p></Panel> : isLocalStaging ? <Panel title="Fulfilment"><p>{order.fulfilment} · Read-only in local staging</p></Panel> : <OrderForm key={order.id + ":" + order.version} order={order} saved={state.refresh}/>}
+      {isLiveAdmin && !isLocalStaging && !order.archivedAt && <CodReconciliation order={order} saved={state.refresh}/>}</div>
       <div className="ad-stack"><Panel title="Customer"><dl className="ad-details"><dt>Name</dt><dd>{staff ? order.customer.name : <Link to={"/admin/customers/" + order.customer.id}>{order.customer.name}</Link>}</dd><dt>Email</dt><dd>{order.customer.email}</dd><dt>Phone</dt><dd>{order.customer.phone}</dd><dt>Delivery address</dt><dd>{order.address}</dd></dl></Panel>
+      {!staff && !isLocalStaging && <OrderDeletion order={order} saved={state.refresh}/>}
       <Panel title="Fulfilment timeline"><ol className="ad-timeline">{order.timeline.slice().reverse().map(entry => <li key={entry.status}><strong>{entry.status}</strong><time dateTime={entry.date}>{new Date(entry.date).toLocaleString("en-IN")}</time></li>)}</ol></Panel></div>
     </div>}</Load></>;
 }

@@ -10,7 +10,7 @@ const OWNER_ACTIONS = ["listUsers", "provisionUser", "updateUser", "setUserPassw
 const STAFF_ACTIONS = ["listAdminProducts", "getAdminProduct", "createProduct", "updateProduct",
   "archiveProduct", "publishProduct", "duplicateProduct", "listAdminCategories", "listOrders", "getOrder",
   "updateOrderStatus", "updateTrackingDetails", "getInventory", "adjustStock", "getInventoryLogs", "recordCodPayment"];
-const MANAGER_ACTIONS = ["createCategory", "updateCategory", "archiveCategory", "exportOrders",
+const MANAGER_ACTIONS = ["updateOrderDetails", "archiveOrder", "restoreOrder", "createCategory", "updateCategory", "archiveCategory", "exportOrders",
   "listCustomers", "getCustomer", "listCoupons", "createCoupon", "updateCoupon", "archiveCoupon",
   "getDashboardMetrics", "getSalesReport", "getStorefrontSettings", "updateStorefrontSettings",
   "createBanner", "updateBanner", "archiveBanner", "updateHomepageSections"];
