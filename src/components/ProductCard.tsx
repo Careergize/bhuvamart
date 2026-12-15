@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Star, Heart, ShoppingBag, Check } from "lucide-react";
 import { useCart } from "../context/useCart";
 import type { Product } from "../types";
@@ -10,11 +10,13 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product }: ProductCardProps) {
+  const navigate = useNavigate();
   const { addToCart, toggleWishlist, isWishlisted } = useCart();
   const [selectedSize, setSelectedSize] = useState<string>(
     product.sizes && product.sizes.length > 0 ? product.sizes[0] : "Free Size"
   );
   const [showSizePicker, setShowSizePicker] = useState<boolean>(false);
+  const [sizePickerAction, setSizePickerAction] = useState<"cart" | "buy">("cart");
   const [isAddedAnim, setIsAddedAnim] = useState<boolean>(false);
 
   const isFavorite = isWishlisted(product.id);
@@ -23,7 +25,8 @@ export function ProductCard({ product }: ProductCardProps) {
     e.preventDefault();
     e.stopPropagation();
 
-    if (product.sizes && product.sizes.length > 1 && !showSizePicker) {
+    setSizePickerAction("cart");
+    if (product.sizes && product.sizes.length > 1) {
       setShowSizePicker(true);
       return;
     }
@@ -34,6 +37,18 @@ export function ProductCard({ product }: ProductCardProps) {
     setTimeout(() => setIsAddedAnim(false), 1200);
   };
 
+  const handleBuyNow = (e: MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setSizePickerAction("buy");
+    if (product.sizes && product.sizes.length > 1) {
+      setShowSizePicker(true);
+      return;
+    }
+    addToCart(product, selectedSize, 1);
+    navigate("/checkout");
+  };
+
   const handleSizeSelectAndAdd = (
     e: MouseEvent<HTMLButtonElement>,
     size: string
@@ -42,6 +57,11 @@ export function ProductCard({ product }: ProductCardProps) {
     e.stopPropagation();
     setSelectedSize(size);
     addToCart(product, size, 1);
+    if (sizePickerAction === "buy") {
+      setShowSizePicker(false);
+      navigate("/checkout");
+      return;
+    }
     setIsAddedAnim(true);
     setShowSizePicker(false);
     setTimeout(() => setIsAddedAnim(false), 1200);
@@ -180,7 +200,7 @@ export function ProductCard({ product }: ProductCardProps) {
             onClick={(e: MouseEvent<HTMLDivElement>) => e.stopPropagation()}
           >
             <p className="mb-1 text-[10px] font-bold text-[#102F32]">
-              Select Size:
+              {sizePickerAction === "buy" ? "Select size to buy now:" : "Select size to add to cart:"}
             </p>
             <div className="flex flex-wrap gap-1">
               {product.sizes.map((sz) => (
@@ -220,6 +240,14 @@ export function ProductCard({ product }: ProductCardProps) {
               <ShoppingBag size={13} /> Add to Cart
             </>
           )}
+        </button>
+        <button
+          type="button"
+          onClick={handleBuyNow}
+          disabled={(stagingPreviewEnabled || liveStorefrontEnabled) && !product.inStock}
+          className="mt-2 flex w-full items-center justify-center rounded-full bg-[#00545B] py-1.5 sm:py-2 text-xs font-bold tracking-wide text-white transition hover:bg-[#003E45] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Buy Now
         </button>
       </div>
     </div>
