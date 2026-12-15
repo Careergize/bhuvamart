@@ -44,7 +44,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile Bottom Navigation"
-      className="md:hidden fixed bottom-4 inset-x-4 max-w-sm mx-auto z-40 flex items-center justify-between rounded-full bg-[#102F32] px-3.5 py-2 shadow-2xl shadow-black/40 ring-1 ring-white/10 backdrop-blur-md"
+      className={`${location.pathname.startsWith("/product/") ? "hidden sm:flex" : "flex"} md:hidden fixed bottom-4 inset-x-4 max-w-sm mx-auto z-40 items-center justify-between rounded-full bg-[#102F32] px-3.5 py-2 shadow-2xl shadow-black/40 ring-1 ring-white/10 backdrop-blur-md`}
     >
       {navItems.map((item) => {
         const Icon = item.icon;

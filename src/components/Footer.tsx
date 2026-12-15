@@ -3,6 +3,8 @@ import { ArrowUpRight, ArrowUp, Mail, Phone, ShoppingBag, Heart, Package } from 
 import { useCatalogue } from "../commerce/useCatalogue";
 import { useCart } from "../context/useCart";
 
+const copyrightYear = new Date().getFullYear();
+
 export function Footer() {
   const { data, categories } = useCatalogue();
   const { setSelectedCategory } = useCart();
@@ -71,7 +73,7 @@ export function Footer() {
         </div>}
 
         <div className="flex flex-col gap-4 border-t border-[#D9E8DF] py-6 text-xs text-[#58736B] sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><p>© {new Date().getFullYear()} {storeName}. All rights reserved.</p><p>Powered by <span className="font-semibold text-[#00545B]">Careergize</span></p></div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><p>© {copyrightYear} {storeName}. All rights reserved.</p><p>Powered by <span className="font-semibold text-[#00545B]">Careergize</span></p></div>
           <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="inline-flex min-h-9 items-center gap-2 self-start font-semibold text-[#00545B] transition hover:text-[#102F32] sm:self-auto">Back to top <ArrowUp size={15} aria-hidden="true" /></button>
         </div>
       </div>

@@ -577,8 +577,8 @@ function ProductDetails({ product, products, staging, id }: {
       {/* =========================================================================
           STICKY BOTTOM PURCHASE BAR (MATCHES SCREENSHOT RIGHT PHONE)
          ========================================================================= */}
-      <div className="fixed bottom-0 inset-x-0 z-30 border-t border-[#D9E8DF] bg-white/95 px-5 py-3.5 backdrop-blur-md shadow-lg sm:hidden">
-        <div className="flex items-center justify-between gap-4">
+      <div aria-label="Purchase options" className="fixed bottom-0 inset-x-0 z-40 border-t border-[#D9E8DF] bg-white/95 px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-md shadow-lg sm:hidden">
+        <div className="flex items-center justify-between gap-2">
           {/* Total Price */}
           <div>
             <p className="text-[10px] font-semibold text-[#58736B] uppercase tracking-wider">
@@ -594,7 +594,7 @@ function ProductDetails({ product, products, staging, id }: {
             type="button"
             onClick={handleAddToCart}
             disabled={staging && !product.inStock}
-            className={`flex-1 flex items-center justify-center gap-2 rounded-full py-3 px-6 text-xs font-bold text-white transition-all shadow-md active:scale-95 ${
+            className={`min-h-11 flex-1 flex items-center justify-center gap-1 rounded-full py-3 px-2 text-xs font-bold text-white transition-all shadow-md active:scale-95 disabled:opacity-50 ${
               isAddedAnim
                 ? "bg-[#102F32]"
                 : "bg-[#00545B] hover:bg-[#003E45]"
@@ -609,6 +609,17 @@ function ProductDetails({ product, products, staging, id }: {
                 <ShoppingBag size={16} /> Add to Cart
               </>
             )}
+          </button>
+          <button
+            type="button"
+            disabled={staging && !product.inStock}
+            onClick={() => {
+              addToCart(product, selectedSize, 1);
+              navigate("/checkout");
+            }}
+            className="min-h-11 flex-1 rounded-full border border-[#00545B] bg-white px-2 py-3 text-xs font-bold text-[#00545B] transition hover:bg-[#E5F4ED] active:scale-95 disabled:opacity-50"
+          >
+            Buy Now
           </button>
         </div>
       </div>
