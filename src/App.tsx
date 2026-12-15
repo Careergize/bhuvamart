@@ -6,6 +6,7 @@ import { CategoryBar } from "./components/CategoryBar";
 import { Footer } from "./components/Footer";
 import { HomePage } from "./pages/HomePage";
 import { ProductDetailsPage } from "./pages/ProductDetailsPage";
+import { TermsPage } from "./pages/TermsPage";
 import { CartPage } from "./pages/CartPage";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { OrderSuccessPage } from "./pages/OrderSuccessPage";
@@ -94,6 +95,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/product/:id" element={<ProductDetailsPage />} />
+            <Route path="/terms-and-conditions" element={<TermsPage />} />
             <Route path="/cart" element={<CartPage />} />
             <Route path="/checkout" element={liveStorefrontEnabled ? <LiveCheckout /> : <CheckoutPage />} />
             <Route path="/order-success" element={liveStorefrontEnabled ? <LiveOrderConfirmation /> : <OrderSuccessPage />} />

@@ -56,6 +56,7 @@ export function Footer() {
               <li><Link to="/wishlist" className={linkClass}><Heart size={15} aria-hidden="true" />Saved favourites</Link></li>
               <li><Link to="/orders" className={linkClass}><Package size={15} aria-hidden="true" />Your orders</Link></li>
               <li><Link to="/profile" className={linkClass}>My account <ArrowUpRight size={14} aria-hidden="true" /></Link></li>
+              <li><Link to="/terms-and-conditions" className={linkClass}>Terms &amp; Conditions</Link></li>
             </ul>
           </nav>
 

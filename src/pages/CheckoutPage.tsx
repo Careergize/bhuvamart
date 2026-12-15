@@ -564,6 +564,7 @@ export function CheckoutPage() {
                   </div>
 
                   {/* Place Order CTA Button */}
+                  <p className="mt-4 text-xs leading-6 text-[#58736B]">By placing an order, you agree to our <Link to="/terms-and-conditions" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#00545B] underline underline-offset-2">Terms &amp; Conditions (opens in a new tab)</Link>, including delivery, returns and refunds.</p>
                   <div className="mt-6">
                     <button
                       type="submit"

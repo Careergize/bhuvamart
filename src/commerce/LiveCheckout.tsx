@@ -178,6 +178,7 @@ export function LiveCheckout({ embedded = false, onPaymentOpen, onPaymentClose }
           </fieldset>
         </>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <p className="text-xs leading-6 text-[#58736B]">By placing an order, you agree to our <Link to="/terms-and-conditions" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#00545B] underline underline-offset-2">Terms &amp; Conditions (opens in a new tab)</Link>, including delivery, returns and refunds.</p>
         <button className={button} disabled={busy}>
           {busy ? "Please wait…" : retry ? pendingView?.method === "razorpay" ? pendingView.confirming ? "Retry payment confirmation" : "Resume payment" : "Retry order confirmation" : embedded ? "Place Order" : currentQuote ? selectedMethod === "razorpay" ? "Pay with Razorpay" : "Place COD order" : "Review cart total"}
         </button>
