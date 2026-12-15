@@ -40,7 +40,7 @@ function doPost(event) {
       });
       return envelope(requestId, data);
     }
-    if (!["catalogue", "product", "quote", "order", "payment-order", "payment-verify", "categories", "settings", "coupon", "health"].includes(action)) fail("NOT_FOUND", "Operation not available.");
+    if (!["review", "catalogue", "product", "quote", "order", "payment-order", "payment-verify", "categories", "settings", "coupon", "health"].includes(action)) fail("NOT_FOUND", "Operation not available.");
     if (["quote", "coupon", "payment-order", "payment-verify", "health", "catalogue", "product", "categories", "settings"].includes(action)) {
       const rateKey = "public-rate:" + clientKey + ":" + Math.floor(Date.now() / 60000);
       const count = Number(cache.get(rateKey) || 0);
@@ -56,12 +56,12 @@ function doPost(event) {
     const cached = action === "catalogue" ? cache.get("public-catalogue") : null;
     if (cached) return envelope(requestId, publicResult(requested, input, JSON.parse(cached)));
     const args = requested === "getProduct" ? { identifier: input.identifier ?? input.id } : input;
-    const data = operate(action, args, sheetServices(props), clientKey);
+    const data = action === "review" ? scriptLock(() => submitProductReview(args, sheetServices(props), clientKey)) : operate(action, args, sheetServices(props), clientKey);
     if (action === "catalogue") {
       const serialized = JSON.stringify(data);
       if (serialized.length < 30000) cache.put("public-catalogue", serialized, 15);
     }
-    if (["order", "payment-order", "payment-verify"].includes(action)) {
+    if (["review", "order", "payment-order", "payment-verify"].includes(action)) {
       try { cache.remove("public-catalogue"); } catch { /* The public cache expires shortly. */ }
     }
     return envelope(requestId, publicResult(requested, input, data));

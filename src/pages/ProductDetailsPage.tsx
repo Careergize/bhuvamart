@@ -1,3 +1,4 @@
+import { ProductReviews } from "../components/ProductReviews";
 import {
   useState,
   useEffect,
@@ -22,7 +23,6 @@ import {
   Share2,
   Store,
   CheckCircle2,
-  ThumbsUp,
   FileText,
 } from "lucide-react";
 
@@ -557,130 +557,7 @@ function ProductDetails({ product, products, staging, id }: {
           </div>}
         </div>
 
-        {/* Customer Reviews Section */}
-        {!staging && <div className="mt-12 border-t border-[#D9E8DF] pt-10">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div>
-              <h2 className="text-lg font-bold text-[#102F32]">
-                Customer Ratings & Reviews
-              </h2>
-              <div className="mt-1 flex items-center gap-2">
-                <div className="flex items-center text-amber-500">
-                  {[...Array(5)].map((_, i) => (
-                    <Star
-                      key={i}
-                      size={14}
-                      className={
-                        i < Math.floor(product.rating)
-                          ? "fill-amber-400 text-amber-400"
-                          : "text-stone-300"
-                      }
-                    />
-                  ))}
-                </div>
-                <span className="text-sm font-black text-[#102F32]">
-                  {product.rating} out of 5
-                </span>
-                <span className="text-xs text-stone-500">
-                  Based on {product.reviewsCount} verified reviews
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => showToast("Review submitted for moderation! Thank you.")}
-              className="w-fit rounded-full border border-[#00545B] bg-white px-4 py-2 text-xs font-bold text-[#00545B] hover:bg-[#F0F8F2] transition"
-            >
-              Write a Review
-            </button>
-          </div>
-
-          {/* Reviews List */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {(product.reviews && product.reviews.length > 0
-              ? product.reviews
-              : [
-                  {
-                    id: "rev-default-1",
-                    userName: "Ananya Sharma",
-                    rating: 5,
-                    date: "14 Oct 2026",
-                    comment:
-                      "Exceptional craftsmanship and the material quality exceeded my expectations! Delivered in 2 days.",
-                    verifiedPurchase: true,
-                    helpfulCount: 22,
-                  },
-                  {
-                    id: "rev-default-2",
-                    userName: "Aditya Verma",
-                    rating: 5,
-                    date: "02 Oct 2026",
-                    comment:
-                      "Fabric feels luxurious and premium. The sizing matches the chart accurately. Highly pleased!",
-                    verifiedPurchase: true,
-                    helpfulCount: 16,
-                  },
-                ]
-            ).map((rev) => (
-              <div
-                key={rev.id}
-                className="rounded-2xl border border-[#D9E8DF] bg-white p-4.5 shadow-2xs space-y-2.5"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#00545B] text-white font-bold text-xs">
-                      {rev.userName[0]}
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-[#102F32]">
-                        {rev.userName}
-                      </p>
-                      {rev.verifiedPurchase && (
-                        <p className="flex items-center gap-1 text-[10px] text-emerald-700 font-semibold">
-                          <CheckCircle2 size={10} /> Verified Buyer
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <span className="text-[10px] text-stone-400 font-medium">
-                    {rev.date}
-                  </span>
-                </div>
-
-                <div className="flex items-center text-amber-500">
-                  {[...Array(5)].map((_, i) => (
-                    <Star
-                      key={i}
-                      size={12}
-                      className={
-                        i < rev.rating
-                          ? "fill-amber-400 text-amber-400"
-                          : "text-stone-300"
-                      }
-                    />
-                  ))}
-                </div>
-
-                <p className="text-xs text-[#365B55] leading-relaxed">
-                  "{rev.comment}"
-                </p>
-
-                <div className="flex items-center justify-between text-[10px] text-stone-400 pt-1 border-t border-[#D9E8DF]/60">
-                  <span>Helpful review?</span>
-                  <button
-                    type="button"
-                    onClick={() => showToast("Thank you for your feedback!")}
-                    className="flex items-center gap-1 hover:text-[#00545B] transition font-medium"
-                  >
-                    <ThumbsUp size={11} /> ({rev.helpfulCount})
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>}
+        <ProductReviews key={product.id} product={product} />
 
         {/* Similar Styles Grid */}
         {similarProducts.length > 0 && (

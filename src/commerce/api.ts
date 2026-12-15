@@ -7,7 +7,7 @@ export interface CatalogueDetails {
   usage?: string; care?: string; warranty?: string; benefits?: string;
   variantGroup?: string; variantLabel?: string; attributes?: { name: string; value: string }[];
 }
-export interface ProductReview { name: string; comment: string; rating: number }
+export interface ProductReview { id?: string; date?: string; name: string; comment: string; rating: number }
 export interface Product extends CatalogueDetails {
   reviews?: ProductReview[];
   weight?: string; dimensions?: string; seoTitle?: string; seoDescription?: string; createdAt?: string;
@@ -58,7 +58,7 @@ class CommerceError extends Error {
 }
 
 export async function commerceRequest<T>(
-  action: "catalogue" | "quote" | "coupon" | "order" | "payment-order" | "payment-verify",
+  action: "review" | "catalogue" | "quote" | "coupon" | "order" | "payment-order" | "payment-verify",
   validate: (data: unknown) => data is T,
   input?: object,
   signal?: AbortSignal,

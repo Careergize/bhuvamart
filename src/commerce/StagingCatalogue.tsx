@@ -22,6 +22,9 @@ function adaptCatalogue(data: Catalogue) {
     discountPercent: item.mrp && item.mrp > item.price ? Math.round(100 * (item.mrp - item.price) / item.mrp) : 0,
     images: item.images, rating: item.reviews?.length
       ? item.reviews.reduce((sum, review) => sum + review.rating, 0) / item.reviews.length : 0,
+    reviews: item.reviews?.map((review, index) => ({ id: review.id || 'approved-' + index, userName: review.name,
+      comment: review.comment, rating: review.rating, date: review.date ? new Date(review.date).toLocaleDateString("en-IN") : "",
+      verifiedPurchase: false, helpfulCount: 0 })),
     reviewsCount: item.reviews?.length ?? 0, details: item.specifications ? { Specifications: item.specifications } : {},
     description: item.description || item.shortDescription, sizes: ["Free Size"],
     inStock: item.available, fastDelivery: false, codAvailable: data.settings.open && data.settings.cod,

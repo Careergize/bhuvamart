@@ -158,6 +158,7 @@ function writeProduct(action, input, ctx) {
   }
   validateProduct(product, rows, id);
   const details = validateCatalogueDetails(product.details ?? current?.details ?? {}, ctx.rows.Categories || []);
+  if (!create && current?.details?.customerReviews) details.customerReviews = current.details.customerReviews;
   if (details.categoryId) product.category = lookup(ctx.rows.Categories, details.categoryId).row[1];
   if (product.status === "Active" && needsClaimApproval({ ...product, ...details }, product.category) &&
       !(details.supplierDocumentation && details.approvedClaims)) {

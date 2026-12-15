@@ -81,11 +81,11 @@ function publicDetails(data) {
   if (data.featured === true) result.featured = true;
   if (Array.isArray(data.attributes)) result.attributes = data.attributes.filter(item =>
     item && typeof item.name === "string" && typeof item.value === "string");
-  if (Array.isArray(data.reviews)) result.reviews = data.reviews
+  if (Array.isArray(data.reviews) || Array.isArray(data.customerReviews)) result.reviews = [...(data.reviews || []), ...(data.customerReviews || [])]
     .filter(review => review && typeof review.source === "string" && review.source.trim() &&
       typeof review.name === "string" && typeof review.comment === "string" &&
       Number.isInteger(review.rating) && review.rating >= 1 && review.rating <= 5)
-    .map(({ name, comment, rating }) => ({ name, comment, rating }));
+    .map(({ name, comment, rating, id, date }) => ({ name, comment, rating, ...(id ? { id, date } : {}) }));
   return result;
 }
 function needsClaimApproval(product, category) {
@@ -361,4 +361,27 @@ function publicStorefrontContent(row, products, categories) {
       .map(item => ({ ...media(item), type: item.type, categoryId: item.categoryId,
         productIds: (Array.isArray(item.productIds) ? item.productIds : []).filter(id => products.some(product => product.id === id)) })),
   };
+}
+
+function submitProductReview(input, services, clientKey) {
+  const productId = field(input.productId, 64);
+  const name = field(input.name, 80);
+  const comment = typeof input.comment === "string" ? input.comment.trim() : "";
+  field(comment.replace(/[\r\n\t]/g, " "), 800);
+  if (comment.length < 10 || !Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) fail("INVALID", "Choose a rating and write at least 10 characters.");
+  const rows = services.read(["Products", "Categories"]);
+  if (!availableCatalogue(rows.Products, rows.Categories).some(product => product.id === productId)) fail("NOT_FOUND", "Product is unavailable.");
+  const index = rows.Products.findIndex(row => row[0] === productId);
+  const details = catalogueDetails(rows.Products[index][23]);
+  const reviews = details.customerReviews || [];
+  if (reviews.length >= 40) fail("UNAVAILABLE", "This product is not accepting more reviews right now.");
+  const fingerprint = services.hash(clientKey + ":" + productId);
+  if (reviews.some(review => review.fingerprint === fingerprint)) fail("CONFLICT", "You have already reviewed this product.");
+  services.limit(clientKey);
+  const review = { id: services.uuid(), name, comment, rating: input.rating, date: services.now() };
+  details.customerReviews = [...reviews, { ...review, source: "customer", fingerprint }];
+  const serialized = JSON.stringify(details);
+  if (serialized.length > 45000) fail("UNAVAILABLE", "This product is not accepting more reviews right now.");
+  services.batch(patchCells(services.tabs.Products, index, { 23: serialized, 22: Number(rows.Products[index][22] || 0) + 1 }));
+  return review;
 }
