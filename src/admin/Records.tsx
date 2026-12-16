@@ -15,21 +15,47 @@ export function Orders() {
   const [search, setSearch] = useState("");
   const [fulfilment, setFulfilment] = useState<Fulfilment | "">("");
   const [payment, setPayment] = useState<Payment | "">("");
-  const [deleted, setDeleted] = useState(false);
+  const [deletedSearch, setDeletedSearch] = useState("");
+  const [deletedPage, setDeletedPage] = useState(1);
+  const [restoring, setRestoring] = useState("");
   const [page, setPage] = useState(1);
   const toast = useToast();
-  const query = { search, deleted, fulfilment: fulfilment || undefined, payment: payment || undefined, page };
+  const query = { search, deleted: false, fulfilment: fulfilment || undefined, payment: payment || undefined, page };
   const state = useLoad(() => services.orders.list(query), JSON.stringify(query), isLiveAdmin ? 30000 : 0);
+  const deletedQuery = { deleted: true, search: deletedSearch, page: deletedPage };
+  const deletedState = useLoad(() => services.orders.list(deletedQuery), JSON.stringify(deletedQuery), isLiveAdmin ? 30000 : 0);
+  function refresh() { state.refresh(); deletedState.refresh(); }
+  async function restore(order: Order) {
+    if (restoring) return;
+    setRestoring(order.id);
+    const result = await services.orders.restore(order.id, order.version || 0);
+    setRestoring("");
+    if (result.ok === false) return toast(result.error.message);
+    toast("Order restored");
+    setDeletedPage(1);
+    refresh();
+  }
   async function exportOrders() {
     const result = await services.orders.export(query);
     if (result.ok === false) return toast(result.error.message);
     csv("bhuvamart-orders.csv", [["Order ID", "Date", "Customer", "Total", "Payment method", "Payment status", "Fulfilment"], ...result.data.map(order => [order.id, order.date, order.customer.name, orderTotal(order), order.method, order.payment, order.fulfilment])]);
   }
-  return <><Heading title="Orders" description="Razorpay and cash-on-delivery orders. Updates every 30 seconds while this page is open."><button onClick={state.refresh}>Refresh orders</button>{!staff && <button onClick={exportOrders}>Export CSV</button>}</Heading>
-    <Panel><div className="ad-toolbar"><label><input type="checkbox" checked={deleted} onChange={event => { setDeleted(event.target.checked); setPage(1); }}/> Show deleted orders</label><input aria-label="Search orders" placeholder="Search orders" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }}/>
+  return <><Heading title="Orders" description="Razorpay and cash-on-delivery orders. Updates every 30 seconds while this page is open."><button onClick={refresh}>Refresh orders</button>{!staff && <button onClick={exportOrders}>Export CSV</button>}</Heading>
+    <Panel title="Current orders"><div className="ad-toolbar"><input aria-label="Search orders" placeholder="Search orders" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }}/>
       <select aria-label="Fulfilment status" value={fulfilment} onChange={event => { setFulfilment(event.target.value as Fulfilment | ""); setPage(1); }}><option value="">All fulfilment statuses</option>{statuses.map(status => <option key={status}>{status}</option>)}</select>
       <select aria-label="Payment status" value={payment} onChange={event => { setPayment(event.target.value as Payment | ""); setPage(1); }}><option value="">All payment statuses</option>{payments.map(status => <option key={status}>{status}</option>)}</select>
     </div><Load state={state}>{data => <><OrderTable orders={data.items}/><Pager data={data} change={setPage}/></>}</Load></Panel>
+    <Panel title="Deleted orders"><div className="ad-toolbar"><input aria-label="Search deleted orders" placeholder="Search deleted orders" value={deletedSearch} onChange={event => { setDeletedSearch(event.target.value); setDeletedPage(1); }}/></div>
+      <Load state={deletedState}>{data => <>
+        <Table headings={["Order ID", "Customer", "Total amount", "Payment status", "Deleted on", "Actions"]}>
+          {data.items.length ? data.items.map(order => <tr key={order.id}>
+            <td><Link to={"/admin/orders/" + order.id}>#{order.id}</Link></td><td>{order.customer.name}</td>
+            <td>{money(orderTotal(order))}</td><td><Badge>{order.payment}</Badge></td><td>{order.archivedAt ? new Date(order.archivedAt).toLocaleString("en-IN") : "—"}</td>
+            <td><div className="ad-actions"><Link to={"/admin/orders/" + order.id}>View order</Link>{!staff && !isLocalStaging && <button disabled={Boolean(restoring)} onClick={() => restore(order)} aria-label={"Restore order #" + order.id}>{restoring === order.id ? "Restoring…" : "Restore"}</button>}</div></td>
+          </tr>) : <tr><td colSpan={6} className="ad-empty">{deletedSearch ? "No deleted orders match your search." : "No deleted orders."}</td></tr>}
+        </Table><Pager data={data} change={setDeletedPage}/>
+      </>}</Load>
+    </Panel>
   </>;
 }
 function OrderForm({ order, saved }: { order: Order; saved: () => void }) {
